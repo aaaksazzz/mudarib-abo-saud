@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 import html
 import market_adapters
 import breakout_50_strategy
+import futures_confirmation_strategy
 import us_day_trader_strategy
 from flask import Flask, request, jsonify, send_from_directory, session, g
 from flask_sqlalchemy import SQLAlchemy
@@ -872,11 +873,11 @@ def strategy_reason_prefix(market):
     return BREAKOUT_REASON_PREFIX
 
 def strategy_engine_for_market(market):
-    # One active, auditable entry engine for every supported market.
-    return breakout_50_strategy
+    # Binance Futures uses the new confirmation engine; other markets retain their validated engine.
+    return futures_confirmation_strategy if market == "futures" else breakout_50_strategy
 
 def strategy_engine_name(market):
-    return "STP FALSE BREAKOUT CLOSE REVERSAL"
+    return "STP FUTURES BREAKOUT-RETEST CONFIRMATION" if market == "futures" else "STP FALSE BREAKOUT CLOSE REVERSAL"
 @app.get("/api/strategy-status")
 def strategy_status_summary():
     active_current=Trade.query.filter(
