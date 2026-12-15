@@ -9,6 +9,8 @@ import xml.etree.ElementTree as ET
 import html
 import market_adapters
 import as_ai_analyst_strategy
+import stp_autoblog
+from zoneinfo import ZoneInfo
 from flask import Flask, request, jsonify, send_from_directory, session, g
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -74,14 +76,16 @@ BINANCE_FUTURES="https://fapi.binance.com"
 STABLES={"USDT","USDC","BUSD","FDUSD","TUSD","USDP","DAI","USDE","USDS","USTC"}
 OPEN_TRADE_STATUSES=("active","tp1_hit","tp2_hit")
 PAYMENT_PLANS=[
-    {"id":"monthly","name":"شهري","months":1,"price_usd":29.0,"discount_pct":0,"total_usd":29.0},
+    {"id":"monthly","name":"شهر واحد","months":1,"price_usd":29.0,"discount_pct":0,"total_usd":29.0},
+    {"id":"two_months","name":"شهرين","months":2,"price_usd":58.0,"discount_pct":0,"total_usd":58.0},
+    {"id":"three_months","name":"3 أشهر","months":3,"price_usd":87.0,"discount_pct":0,"total_usd":87.0},
     {"id":"six_months","name":"6 أشهر","months":6,"price_usd":165.3,"discount_pct":5,"total_usd":165.3,"regular_usd":174.0},
-    {"id":"yearly","name":"سنوي","months":12,"price_usd":313.2,"discount_pct":10,"total_usd":313.2,"regular_usd":348.0},
+    {"id":"yearly","name":"سنة كاملة","months":12,"price_usd":313.2,"discount_pct":10,"total_usd":313.2,"regular_usd":348.0},
 ]
 PAYMENT_METHODS={
     "usdt_trc20":{"label":"USDT · TRC20","address":"TMWUt7upZhPDtaKDxVzCHh4uhL7ZVM2PN6"},
     "sol":{"label":"Solana · SOL","address":"8mUuMV7WFNTsFEmGsw3t5EpTWGUzw5618Mjgh1svugaH"},
-    "binance_uid":{"label":"معرّف حساب Binance","value":"28191866"},
+    "binance_uid":{"label":"Binance Pay · UID","value":os.environ.get("BINANCE_PAY_UID","28191866").strip()},
 }
 
 class User(db.Model):
@@ -157,6 +161,16 @@ class Article(db.Model):
     meta_description=db.Column(db.String(170), nullable=False, default="")
     canonical_slug=db.Column(db.String(240), nullable=False, default="", index=True)
     created_at=db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+
+class SupportMessage(db.Model):
+    id=db.Column(db.Integer, primary_key=True)
+    user_id=db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True, index=True)
+    email=db.Column(db.String(254), nullable=False, default="")
+    message=db.Column(db.Text, nullable=False)
+    reply=db.Column(db.Text, nullable=False, default="")
+    status=db.Column(db.String(20), nullable=False, default="open", index=True)
+    created_at=db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), index=True)
+    replied_at=db.Column(db.DateTime)
 
 class Audit(db.Model):
     id=db.Column(db.Integer, primary_key=True)
@@ -1897,10 +1911,18 @@ def grant_subscription(user_id):
         audit("lifetime_subscription_granted",u.email)
         db.session.commit()
         return jsonify({"ok":True,"user":user_json(u)})
-    try: days=int(data.get("days",0))
-    except (TypeError,ValueError): return json_error("مدة الاشتراك غير صحيحة")
-    if days<1 or days>3650: return json_error("مدة الاشتراك يجب أن تكون من يوم إلى 10 سنوات")
-    base=max(aware(u.subscription_until) or utcnow(),utcnow()); u.subscription_until=base+timedelta(days=days); u.subscription_plan=str(data.get("plan","pro"))[:40]; audit("subscription_granted",f"{u.email}:{days}d"); db.session.commit()
+    if "months" in data:
+        try: months=int(data.get("months",0))
+        except (TypeError,ValueError): return json_error("مدة الاشتراك غير صحيحة")
+        if months not in (1,2,3,6,12): return json_error("اختر مدة من شهر إلى سنة")
+        days=months*30
+        plan_id={1:"monthly",2:"two_months",3:"three_months",6:"six_months",12:"yearly"}[months]
+    else:
+        try: days=int(data.get("days",0))
+        except (TypeError,ValueError): return json_error("مدة الاشتراك غير صحيحة")
+        if days<1 or days>3650: return json_error("مدة الاشتراك يجب أن تكون من يوم إلى 10 سنوات")
+        plan_id=str(data.get("plan","pro"))[:40]
+    base=max(aware(u.subscription_until) or utcnow(),utcnow()); u.subscription_until=base+timedelta(days=days); u.subscription_plan=plan_id; audit("subscription_granted",f"{u.email}:{days}d"); db.session.commit()
     return jsonify({"ok":True,"user":user_json(u)})
 
 @app.post("/api/admin/users/subscription-by-email")
