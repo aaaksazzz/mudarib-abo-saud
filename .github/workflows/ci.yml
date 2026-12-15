@@ -81,7 +81,8 @@ jobs:
           second_article = publish_daily_blog_article()
           assert first_article.get("published") is True or first_article.get("reason") == "already_published_today"
           assert second_article.get("reason") == "already_published_today"
-          assert Article.query.filter_by(kind="blog", published=True).count() >= 1
+          with app.app_context():
+            assert Article.query.filter_by(kind="blog", published=True).count() >= 1
           assert client.get("/api/trades").status_code == 200
           strategy_status = client.get("/api/strategy/status").get_json()
           assert strategy_status["strategy_fingerprint"].startswith("AS-AI-ANALYST-QUANT-V1-"), strategy_status
