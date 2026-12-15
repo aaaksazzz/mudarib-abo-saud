@@ -8,8 +8,7 @@ import requests
 import xml.etree.ElementTree as ET
 import html
 import market_adapters
-import breakout_50_strategy
-import us_day_trader_strategy
+import as_ai_analyst_strategy
 from flask import Flask, request, jsonify, send_from_directory, session, g
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -137,7 +136,9 @@ def trade_json(trade):
         "entry":trade.entry,"stop":trade.stop,"tp1":trade.tp1,"tp2":trade.tp2,
         "tp3":trade.tp3,"score":trade.score,"timeframe":trade.timeframe,
         "reward_risk":(round(abs(trade.tp3-trade.entry)/abs(trade.entry-trade.stop),2) if abs(trade.entry-trade.stop)>0 else None),
-        "reason":"إعداد فني مؤكد","status":trade.status,
+        "reason":"إعداد فني مؤكد",
+        "analysis_summary":("اتجاه صاعد وزخم متوافق مع تأكيد سعري ووقف أسفل القاع الهيكلي." if trade.side=="BUY" else "اتجاه هابط وزخم متوافق مع تأكيد سعري ووقف أعلى القمة الهيكلية."),
+        "status":trade.status,
         "created_at":iso(trade.created_at),"expires_at":iso(trade.expires_at),
         "result_pct":trade.result_pct,"change_pct":trade.change_15m_pct,
     }
@@ -441,15 +442,15 @@ def pro_theme(): return send_from_directory(APP_DIR, "pro-theme.css")
 def compat_styles(): return send_from_directory(APP_DIR, "compat.css")
 @app.get("/api/strategy/status")
 def strategy_status():
-    diagnostic=breakout_50_strategy.diagnostic_self_test()
+    diagnostic=as_ai_analyst_strategy.diagnostic_self_test()
     ready=bool(diagnostic.get("ok"))
     return jsonify({
         "ok":ready,
-        "engine":"STP FALSE BREAKOUT CLOSE REVERSAL",
+        "engine":"AS AI ANALYST QUANT ENGINE",
         "strategy_fingerprint":STRATEGY_FINGERPRINT,
         "strategy_ready":ready,
         "strategy_checks":diagnostic.get("checks",{}),
-        "retired_engines":["US DAY TRADER MULTI-SETUP","ICT/SMC TREND FOLLOW","SMART MONEY SWEEP/FVG","PRICE ACTION QUANT V2/V3/V4","NORMAL-DIRECTION BREAKOUT 50"],
+        "retired_engines":["FALSE BREAKOUT CLOSE REVERSAL","ICT/SMC TREND FOLLOW","SMART MONEY SWEEP/FVG","PRICE ACTION QUANT V2/V3/V4","NORMAL-DIRECTION BREAKOUT 50"],
         "manual_only":True
     })
 
@@ -486,7 +487,7 @@ def persistent_secret_configured(value):
 def readiness():
     checks={"database":False,"persistent_database":False,
             "persistent_secret":persistent_secret_configured(os.environ.get("SECRET_KEY")),
-            "false_breakout_engine":breakout_50_strategy.diagnostic_self_test().get("ok",False),
+            "as_ai_analyst_engine":as_ai_analyst_strategy.diagnostic_self_test().get("ok",False),
             "legacy_us_engine_retired":True}
     try:
         db.session.execute(text("SELECT 1"))
@@ -733,7 +734,7 @@ def provider_status(m):
     if not item:
         return {"configured":False,"health":"unknown","source":None,"requires_api_key":False}
     return {**item,"configured":True,"health":"not_probed","health_note":"Adapter presence only; live connectivity is not tested by this endpoint",
-            "requires_api_key":False,"access":"public_no_key","analysis":("false_breakout_close_reversal" if m in us_day_trader_strategy.MARKETS else "false_breakout_close_reversal")}
+            "requires_api_key":False,"access":"public_no_key","analysis":("as_ai_analyst_quant")}
 def fetch_json(url,params=None):
     last_error=None
     for attempt in range(3):
@@ -862,41 +863,41 @@ def klines(market,symbol,interval,limit=120):
     base=BINANCE_FUTURES if market=="futures" else BINANCE_SPOT
     path="/fapi/v1/klines" if market=="futures" else "/api/v3/klines"
     return fetch_json(base+path,{"symbol":symbol,"interval":interval,"limit":limit})
-TIMEFRAMES=breakout_50_strategy.TIMEFRAMES
+TIMEFRAMES=as_ai_analyst_strategy.TIMEFRAMES
 
-STRATEGY_FINGERPRINT=breakout_50_strategy.STRATEGY_FINGERPRINT
-US_DAY_TRADER_REASON_PREFIX="STP FALSE BREAKOUT CLOSE REVERSAL:"
-BREAKOUT_REASON_PREFIX="STP FALSE BREAKOUT CLOSE REVERSAL:"
+STRATEGY_FINGERPRINT=as_ai_analyst_strategy.STRATEGY_FINGERPRINT
+AS_AI_ANALYST_REASON_PREFIX="AS AI ANALYST:"
+ACTIVE_STRATEGY_REASON_PREFIX=AS_AI_ANALYST_REASON_PREFIX
 
 def strategy_reason_prefix(market):
-    return BREAKOUT_REASON_PREFIX
+    return ACTIVE_STRATEGY_REASON_PREFIX
 
 def strategy_engine_for_market(market):
     # One active, auditable entry engine for every supported market.
-    return breakout_50_strategy
+    return as_ai_analyst_strategy
 
 def strategy_engine_name(market):
-    return "STP FALSE BREAKOUT CLOSE REVERSAL"
+    return "AS AI ANALYST QUANT ENGINE"
 @app.get("/api/strategy-status")
 def strategy_status_summary():
     active_current=Trade.query.filter(
         Trade.status.in_(OPEN_TRADE_STATUSES),Trade.expires_at>utcnow(),
-        Trade.reason.like(BREAKOUT_REASON_PREFIX+"%")
+        Trade.reason.like(ACTIVE_STRATEGY_REASON_PREFIX+"%")
     ).count()
     active_legacy=Trade.query.filter(
         Trade.status.in_(OPEN_TRADE_STATUSES),Trade.expires_at>utcnow(),
-        Trade.reason.not_like(BREAKOUT_REASON_PREFIX+"%")
+        Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%")
     ).count()
-    primary=breakout_50_strategy.diagnostic_self_test()
+    primary=as_ai_analyst_strategy.diagnostic_self_test()
     active_scheduler=globals().get("scheduler")
     return jsonify({
-        "ok":bool(primary.get("ok")),"engine":"STP FALSE BREAKOUT CLOSE REVERSAL",
+        "ok":bool(primary.get("ok")),"engine":"AS AI ANALYST QUANT ENGINE",
         "current_active":active_current,"legacy_active":active_legacy,
         "legacy_removed":active_legacy==0,"manual_only":True,
         "strategy_fingerprint":STRATEGY_FINGERPRINT,
         "strategy_ready":bool(primary.get("ok")),
         "strategy_checks":primary.get("checks",{}),
-        "retired_engines":["US DAY TRADER MULTI-SETUP","ICT/SMC TREND FOLLOW","SMART MONEY SWEEP/FVG","PRICE ACTION QUANT V2/V3/V4","NORMAL-DIRECTION BREAKOUT 50"],
+        "retired_engines":["FALSE BREAKOUT CLOSE REVERSAL","ICT/SMC TREND FOLLOW","SMART MONEY SWEEP/FVG","PRICE ACTION QUANT V2/V3/V4","NORMAL-DIRECTION BREAKOUT 50"],
         "auto_scan_enabled":bool(globals().get("AUTO_SCAN_ENABLED",False)),
         "scheduler_running":bool(active_scheduler and active_scheduler.running)
     })
@@ -904,7 +905,8 @@ def strategy_status_summary():
 
 @app.get("/api/strategy/smart-money")
 @app.get("/api/strategy/breakout-50")
-def breakout_50_strategy_status():
+@app.get("/api/strategy/as-ai-analyst")
+def as_ai_analyst_strategy_status():
     market=str(request.args.get("market","")).strip().lower()
     if market not in MARKETS:
         return json_error("السوق غير معروف",404)
@@ -969,7 +971,7 @@ def record_scan_failure(frame_stats,frame,item,code):
 
 
 def build_signal(market,item,timeframe,market_bias=None):
-    """Build a signal using the single active Breakout 50 + Volume Profile engine."""
+    """Build a signal using the single active AS AI Analyst quant engine."""
     symbol=item["symbol"]
     rows=klines(market,symbol,timeframe,250)
     required_rows=46
@@ -1034,7 +1036,7 @@ def filter_fresh_signals(signals, universe, now=None):
             current=live_prices.get(signal.get("symbol"))
             side=signal.get("side")
             direction=1.0 if side=="BUY" else -1.0
-            interval_ms=breakout_50_strategy.INTERVAL_MS.get(signal.get("timeframe"))
+            interval_ms=as_ai_analyst_strategy.INTERVAL_MS.get(signal.get("timeframe"))
             if not interval_ms or not candle_time or now_ms-(candle_time+interval_ms)>interval_ms*1.5+120000:
                 rejected_old+=1
                 continue
@@ -1065,7 +1067,7 @@ def filter_fresh_signals(signals, universe, now=None):
                 continue
             # Keep TP1 anchored to the previous structural swing. Only the
             # extension targets are recalculated from the live quote.
-            targets=breakout_50_strategy.target_prices(current,side,stop)
+            targets=as_ai_analyst_strategy.target_prices(current,side,stop)
             if not targets:
                 rejected_moved+=1
                 continue
@@ -1096,7 +1098,7 @@ def expire_stale_trades(market=None):
 def evaluate_trade_outcome_from_bars(trade,rows,now_ms=None):
     """Replay completed OHLC bars using the trade's own timeframe."""
     now_ms=now_ms if now_ms is not None else int(utcnow().timestamp()*1000)
-    interval_ms=breakout_50_strategy.INTERVAL_MS.get(trade.timeframe)
+    interval_ms=as_ai_analyst_strategy.INTERVAL_MS.get(trade.timeframe)
     if not interval_ms:
         return trade.status,0
     try:
@@ -1238,7 +1240,7 @@ def timeframe_bucket(frame,now):
 
 def market_scan_timeframes(market):
     """Expose the same independently-calculated frames for every supported market."""
-    return breakout_50_strategy.TIMEFRAMES
+    return as_ai_analyst_strategy.TIMEFRAMES
 
 
 def align_signals_with_market_bias(signals, market_bias):
@@ -1253,7 +1255,7 @@ def trade_passes_frame_risk(trade):
     Keep the strategy's frame-specific structural-risk limits authoritative.
     """
     try:
-        profile=breakout_50_strategy.FRAME_PROFILES.get(trade.timeframe)
+        profile=as_ai_analyst_strategy.FRAME_PROFILES.get(trade.timeframe)
         entry=float(trade.entry)
         stop=float(trade.stop)
         side=str(trade.side)
@@ -1274,7 +1276,7 @@ def _run_market_scan_unlocked(market,force=False):
     if market not in MARKETS:
         raise ValueError("Unknown market "+str(market))
     now=utcnow()
-    # Retire all still-open signals produced by the replaced single-timeframe engine.
+    # Retire all still-open signals produced by the replaced legacy strategy.
     Trade.query.filter(
         Trade.market==market, Trade.status.in_(OPEN_TRADE_STATUSES),
         Trade.expires_at>now, Trade.reason.like("SMART FLOW QUANT:%")
@@ -1287,8 +1289,8 @@ def _run_market_scan_unlocked(market,force=False):
         try:
             last=aware(datetime.fromisoformat(scan_row.value))
             all_frames_current=all(
-                db.session.get(Setting,f"scan-frame:breakout-50:{market}:{frame}") is not None
-                and db.session.get(Setting,f"scan-frame:breakout-50:{market}:{frame}").value==str(timeframe_bucket(frame,now))
+                db.session.get(Setting,f"scan-frame:as-ai-analyst:{market}:{frame}") is not None
+                and db.session.get(Setting,f"scan-frame:as-ai-analyst:{market}:{frame}").value==str(timeframe_bucket(frame,now))
                 for frame in market_scan_timeframes(market)
             )
             # Throttle repeated failed/partial provider scans too. A healthy
@@ -1313,7 +1315,7 @@ def _run_market_scan_unlocked(market,force=False):
     for frame in scan_frames:
         bucket=timeframe_bucket(frame,now)
         frame_buckets[frame]=bucket
-        frame_row=db.session.get(Setting,f"scan-frame:breakout-50:{market}:{frame}")
+        frame_row=db.session.get(Setting,f"scan-frame:as-ai-analyst:{market}:{frame}")
         if frame_row is None or frame_row.value!=str(bucket):
             frames_to_scan.append(frame)
     if not frames_to_scan:
@@ -1524,7 +1526,7 @@ def _run_market_scan_unlocked(market,force=False):
         for signal in frame_signals[:3]:
             marker=str(signal["signal_candle_time"])
             key=(signal["symbol"],frame,marker)
-            setting_key=f"signal-candle:breakout-50:{market}:{signal['symbol']}:{frame}"
+            setting_key=f"signal-candle:as-ai-analyst:{market}:{signal['symbol']}:{frame}"
             candle_row=db.session.get(Setting,setting_key)
             previous=existing_by_key.get(key)
             if candle_row and candle_row.value==marker:
@@ -1579,7 +1581,7 @@ def _run_market_scan_unlocked(market,force=False):
     else:
         cursor_row.value=str(next_cursor)
     for frame in frames_to_scan:
-        frame_key=f"scan-frame:breakout-50:{market}:{frame}"
+        frame_key=f"scan-frame:as-ai-analyst:{market}:{frame}"
         frame_row=db.session.get(Setting,frame_key)
         bucket_value=str(frame_buckets[frame])
         if frame_row is None:
@@ -2012,7 +2014,7 @@ with app.app_context():
     # Retire open records from every previous strategy immediately on upgrade.
     Trade.query.filter(
         Trade.status.in_(OPEN_TRADE_STATUSES),
-        Trade.reason.not_like(BREAKOUT_REASON_PREFIX+"%"),
+        Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%"),
         Trade.reason.not_like(US_DAY_TRADER_REASON_PREFIX+"%")
     ).update({"status":"superseded"}, synchronize_session=False)
     db.session.commit()

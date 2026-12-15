@@ -1,56 +1,87 @@
+import math
 import unittest
-import breakout_50_strategy as strategy
+import as_ai_analyst_strategy as strategy
 
 
-class FalseBreakoutCloseReversalTests(unittest.TestCase):
+class ASAIAnalystStrategyTests(unittest.TestCase):
+    def _rising_market(self):
+        closes = [100 + i * 0.08 + 1.2 * math.sin(i * 0.45) for i in range(100)]
+        ema20 = strategy._ema(closes[:-1], 20)[-1]
+        rows = []
+        for i, close in enumerate(closes):
+            op = close - 0.35
+            high = close + 0.45
+            low = close - 0.55
+            volume = 100
+            if i == 98:
+                low = ema20 + 0.08
+                volume = 160
+            rows.append([i * 900000, op, high, low, close, volume])
+        return rows
+
     def test_last_forming_candle_is_excluded(self):
-        rows=[[i,100,101,99,100,10] for i in range(50)]
-        self.assertEqual(len(strategy._bars(rows)),49)
+        rows = [[i, 100, 101, 99, 100, 10] for i in range(70)]
+        self.assertEqual(len(strategy._bars(rows)), 69)
 
     def test_targets_are_one_two_three_r_for_both_sides(self):
-        self.assertEqual(strategy.target_prices(100,"BUY",98),(102,104,106))
-        self.assertEqual(strategy.target_prices(100,"SELL",102),(98,96,94))
-        self.assertIsNone(strategy.target_prices(100,"BUY",101))
-
-    def test_downside_break_then_close_above_break_candle_is_buy(self):
-        bars=[{"time":i,"open":11,"high":12,"low":11,"close":11.5,"volume":10} for i in range(20)]
-        bars[5].update({"low":10.0})
-        bars[10].update({"open":9.8,"high":10.2,"low":9.0,"close":9.5})
-        bars[-1].update({"open":10.0,"high":10.6,"low":9.9,"close":10.3})
-        setup=strategy._find_reversal(bars,1.0)
-        self.assertIsNotNone(setup)
-        self.assertEqual(setup["side"],"BUY")
-        self.assertGreater(bars[-1]["close"],setup["break_candle_high"])
-        self.assertLess(setup["stop"],setup["break_candle_low"])
-
-    def test_upside_break_then_close_below_break_candle_is_sell(self):
-        bars=[{"time":i,"open":11,"high":11.5,"low":10.5,"close":11,"volume":10} for i in range(20)]
-        bars[5].update({"high":12.0})
-        bars[10].update({"open":12.2,"high":13.0,"low":12.1,"close":12.5})
-        bars[-1].update({"open":12.0,"high":12.1,"low":11.4,"close":11.8})
-        setup=strategy._find_reversal(bars,1.0)
-        self.assertIsNotNone(setup)
-        self.assertEqual(setup["side"],"SELL")
-        self.assertLess(bars[-1]["close"],setup["break_candle_low"])
-        self.assertGreater(setup["stop"],setup["break_candle_high"])
-
-    def test_no_signal_without_opposite_edge_close(self):
-        bars=[{"time":i,"open":11,"high":12,"low":11,"close":11.5,"volume":10} for i in range(20)]
-        bars[5]["low"]=10
-        bars[10].update({"open":9.8,"high":10.2,"low":9,"close":9.5})
-        bars[-1].update({"open":9.6,"high":10.0,"low":9.4,"close":10.1})
-        self.assertIsNone(strategy._find_reversal(bars,1.0))
+        self.assertEqual(strategy.target_prices(100, "BUY", 98), (102, 104, 106))
+        self.assertEqual(strategy.target_prices(100, "SELL", 102), (98, 96, 94))
+        self.assertIsNone(strategy.target_prices(100, "BUY", 101))
 
     def test_all_markets_and_timeframes_supported(self):
-        self.assertEqual(len(strategy.MARKETS),7)
-        self.assertEqual(strategy.TIMEFRAMES,("15m","1h","4h","1d","1w","1M"))
-        self.assertEqual(set(strategy.FRAME_PROFILES),set(strategy.TIMEFRAMES))
+        self.assertEqual(len(strategy.MARKETS), 7)
+        self.assertEqual(strategy.TIMEFRAMES, ("15m", "1h", "4h", "1d", "1w", "1M"))
+        self.assertEqual(set(strategy.FRAME_PROFILES), set(strategy.TIMEFRAMES))
+
+    def test_trend_pullback_can_publish_confirmed_buy(self):
+        result = strategy.analyze("futures", "BTCUSDT", self._rising_market(), "15m")
+        self.assertIsNotNone(result)
+        self.assertEqual(result["side"], "BUY")
+        self.assertGreaterEqual(result["score"], 72)
+        self.assertLess(result["stop"], result["entry"])
+        self.assertLess(result["entry"], result["tp1"])
+        self.assertLess(result["tp1"], result["tp2"])
+        self.assertLess(result["tp2"], result["tp3"])
+        self.assertEqual(result["reward_risk"], 3.0)
+        self.assertEqual(result["strategy_fingerprint"], strategy.STRATEGY_FINGERPRINT)
+
+    def test_spot_never_publishes_sell(self):
+        rows = [[i * 900000, 100-i*.05, 101-i*.05, 99-i*.05, 100-i*.05, 100] for i in range(100)]
+        result = strategy.analyze("spot", "BTCUSDT", rows, "15m")
+        self.assertIsNone(result)
+
+    def test_downtrend_pullback_can_publish_confirmed_sell(self):
+        closes = [150 - i * 0.08 + 1.2 * math.sin(i * 0.45) for i in range(100)]
+        ema20 = strategy._ema(closes[:-1], 20)[-1]
+        rows = []
+        for i, close in enumerate(closes):
+            op = close + 0.15
+            high = close + 0.35
+            low = close - 0.45
+            volume = 100
+            if i == 98:
+                high = ema20 - 0.08
+                volume = 160
+            rows.append([i * 900000, op, high, low, close, volume])
+        result = strategy.analyze("futures", "ETHUSDT", rows, "15m")
+        self.assertIsNotNone(result)
+        self.assertEqual(result["side"], "SELL")
+        self.assertGreater(result["stop"], result["entry"])
+        self.assertGreater(result["entry"], result["tp1"])
+        self.assertGreater(result["tp1"], result["tp2"])
+        self.assertGreater(result["tp2"], result["tp3"])
+
+    def test_insufficient_or_sideways_data_is_rejected(self):
+        short = [[i * 900000, 100, 101, 99, 100, 10] for i in range(40)]
+        self.assertIsNone(strategy.analyze("futures", "BTCUSDT", short, "15m"))
+        flat = [[i * 900000, 100, 100.2, 99.8, 100, 10] for i in range(100)]
+        self.assertIsNone(strategy.analyze("futures", "BTCUSDT", flat, "15m"))
 
     def test_engine_self_test(self):
-        result=strategy.diagnostic_self_test()
-        self.assertTrue(result["ok"],result)
-        self.assertEqual(result["strategy_mode"],"FALSE_BREAKOUT_CLOSE_REVERSAL")
+        result = strategy.diagnostic_self_test()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["strategy_mode"], "TREND_PULLBACK_BREAKOUT")
 
 
-if __name__=="__main__":
+if __name__ == "__main__":
     unittest.main()
