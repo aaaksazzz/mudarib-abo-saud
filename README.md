@@ -35,7 +35,7 @@ Production-oriented market intelligence terminal.
 
 ## Autonomous site manager
 - The private administrator console is available at `/autopilot` after admin login.
-- With `OPENAI_API_KEY` configured, the scheduler creates one original trading education article and one market-news digest per day from current Google News RSS headlines; publication is skipped when sources or model output fail validation.
+- Market-news digests and other generative AI autopilot tasks may still use `OPENAI_API_KEY`. The daily educational blog is published independently without an LLM or OpenAI key.
 - The twice-daily market review delegates to the same AS AI Analyst scanner used by the 15-minute market schedule; it does not call a second model or publish a competing strategy. Signal generation needs no OpenAI API key.
 - Hourly health checks record each market scanner state. A weekly design review may select one of three constrained, contrast-checked palettes; it cannot rewrite page source or deploy arbitrary code.
 - AI jobs use a dedicated single-worker executor so remote model calls do not block the existing market scanner. Daily limits default to 14 AI market reviews and 120,000 total tokens; tune with `AI_AUTOPILOT_MAX_ANALYSES_PER_DAY` and `AI_AUTOPILOT_DAILY_TOKEN_LIMIT`.
@@ -55,10 +55,12 @@ Production-oriented market intelligence terminal.
 ## Validation
 GitHub Actions runs JavaScript syntax validation, dependency installation, Python compilation, backend regression tests, and route/static-asset smoke checks.
 
-## Membership and manual payments
-- Public pricing: USD 30 monthly, USD 171 for six months (5% off), USD 324 yearly (10% off).
-- The public plans page shows the configured USDT TRC20, Solana and Binance account payment details.
-- Payments are currently manual: a transfer does not automatically activate a subscription. An administrator verifies the transfer and grants access from the admin panel.
-- Lifetime access is represented explicitly by `subscription_plan=lifetime` with no expiry date.
+## Membership, Binance Pay and support
+- Subscription durations: 1 month ($29), 2 months ($58), 3 months ($87), 6 months ($165.30, 5% discount), and 12 months ($313.20, 10% discount). A renewal extends from the later of the current expiry or the current time.
+- Binance Pay is presented using the configured account UID. Set the deployment secret `BINANCE_PAY_UID` to the receiving account UID; if unset, the existing configured UID is retained. Checkout collects the transfer reference/TxID and remains pending until an administrator verifies receipt. No Binance merchant API credentials or automatic payment verification are configured.
+- The admin console can grant any supported subscription duration to an existing registered email or to a user in the account list. Manual grants are audited and extend any current active term. Lifetime access remains available.
+- A floating support widget answers common website, plan, payment, account and signal-navigation questions. Unmatched messages become support tickets; an administrator can reply in the console and the visitor can see the reply in chat. Anonymous visitors should provide an email if they want an offline response.
+- The daily Arabic trading-education blog is independently scheduled for 03:07 Asia/Riyadh and publishes from a curated topic library without an OpenAI key. This is deterministic editorial automation, not an LLM, live market reporting or personalized investment advice. Published articles appear in the existing SEO pages and sitemap.
+- Configure `ENABLE_AUTO_BLOG=true` (default) to run the daily publisher independently of market scans. Set `ENABLE_AUTO_BLOG=false` only for tests or intentional maintenance.
 - Configure the administrator's email and a new unique password through Northflank secrets (`ADMIN_EMAIL`, `ADMIN_PASSWORD`); optionally set `ADMIN_USERNAME` for username login. Do not reuse a password posted in chat.
 - The admin panel can save the official HTTPS contact link; the verified-style contact icon appears only after a destination is configured.
