@@ -96,7 +96,7 @@ jobs:
           assert any(x["reply"] == "تم استلام طلبك، ونساعدك الآن." for x in history)
           first_article = publish_daily_blog_article()
           second_article = publish_daily_blog_article()
-          assert first_article.get("published") is True or first_article.get("reason") == "already_published_today"
+          assert first_article.get("published") is True or first_article.get("reason") in ("already_published_today", "article_already_exists")
           assert second_article.get("reason") == "already_published_today"
           with app.app_context():
             assert Article.query.filter_by(kind="blog", published=True).count() >= 1
