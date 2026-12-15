@@ -421,7 +421,17 @@ def public_article_page(slug):
         return json_error("المقال غير موجود",404)
     title=html.escape(article.meta_title or article.title)
     description=html.escape(article.meta_description or article.summary)
-    body="".join("<p>"+html.escape(part.strip())+"</p>" for part in (article.body or "").split("\n\n") if part.strip())
+    body_parts=[]
+    for part in (article.body or "").split("\n\n"):
+        block=part.strip()
+        if not block:
+            continue
+        heading,separator,paragraph=block.partition("\n")
+        if separator and len(heading)<120:
+            body_parts.append("<h2>"+html.escape(heading)+"</h2><p>"+html.escape(paragraph).replace("\n","<br>")+"</p>")
+        else:
+            body_parts.append("<p>"+html.escape(block).replace("\n","<br>")+"</p>")
+    body="".join(body_parts)
     base=os.environ.get("PUBLIC_BASE_URL",request.url_root.rstrip("/")).rstrip("/")
     canonical=base+("/news/" if article_kind=="news" else "/blog/")+article.slug
     locale=(article.language or "ar").replace("_","-")
