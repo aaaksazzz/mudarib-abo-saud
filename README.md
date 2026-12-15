@@ -27,7 +27,7 @@ Production-oriented market intelligence terminal.
 - All signals remain paper/manual. No broker credentials, account API keys, or automatic order execution are used.
 
 ## Signal lifecycle
-- Every market and timeframe is evaluated independently by the same false-breakout close-reversal engine.
+- Every market and timeframe is evaluated independently by the AS AI Analyst Quant engine.
 - A timeframe batch is replaced only when that scan produces at least one fresh setup. Previous rows remain in trade history and expire after 24 hours.
 - Market-page requests only read committed results and never launch heavy scans synchronously. The staggered scanner continues on its configured schedule.
 - Historical engine trades are superseded as the new engine scans each market; retired strategy modules are not used to publish live signals.
