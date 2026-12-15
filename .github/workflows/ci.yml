@@ -1,7 +1,7 @@
 name: Platform CI
 on:
   push:
-    branches: [main, "rebuild/**", "upgrade-runtime-**", "ai-market-analyst-v1", "site-autopilot-v1"]
+    branches: [main, "rebuild/**", "upgrade-runtime-**", "ai-market-analyst-v1", "site-autopilot-v1", "feat/subscriptions-binance-blog-support"]
   pull_request:
     branches: [main]
 jobs:
