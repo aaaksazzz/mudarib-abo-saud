@@ -222,7 +222,7 @@ const supportData=await api("/api/admin/support");
 const supportPanel=document.createElement("section");supportPanel.className="panel";
 const supportTitle=document.createElement("h2");supportTitle.textContent="رسائل الدعم · "+supportData.messages.filter(x=>x.status==="open").length+" بانتظار الرد";supportPanel.append(supportTitle);
 supportData.messages.forEach(item=>{
- const card=document.createElement("article");card.className="payment-method";card.style.display="grid";card.style.gap="8px";
+ const card=document.createElement("article");card.className="payment-method support-admin-card";
  const detail=document.createElement("b");detail.textContent="#"+item.id+" · "+(item.email||"زائر بدون بريد")+" · "+item.status;card.append(detail);
  const question=document.createElement("p");question.textContent=item.message;card.append(question);
  if(item.reply){const previous=document.createElement("p");previous.textContent="رد الإدارة: "+item.reply;card.append(previous)}
