@@ -17,14 +17,14 @@ Production-oriented market intelligence terminal.
 - **Tadawul:** public Saudi Exchange data is preferred, with Yahoo, a public ticker directory and TradingView fallbacks. Saudi equities are not filtered by the $1M threshold; public-feed coverage can be incomplete during provider restrictions.
 - **Forex & Gold:** public Yahoo symbol list; FX tick volume is not represented as exchange-traded dollar volume.
 
-## Active engine: STP FALSE BREAKOUT CLOSE REVERSAL
-- The single active entry logic is `breakout_50_strategy.py`, fingerprint `STP-FALSE-BREAKOUT-CLOSE-REVERSAL-V1-20261123`. Previous inverted Breakout 50 + Volume Profile logic and the separate US multi-setup entry logic are retired.
-- All seven markets (Spot, Futures, Alpha, US stocks, US contracts, Saudi and Forex/Gold) use the same reversal rules on six completed-candle timeframes: 15m, 1h, 4h, 1d, 1w and 1M.
-- BUY reversal: identify a confirmed prior swing low; require a later completed candle to break below that low and close below it; then wait for a subsequent completed candle to close above the high of that exact break candle. Only then is a BUY setup eligible.
-- SELL reversal is the exact opposite: identify a confirmed prior swing high; require a later completed candle to break and close above it; then wait for a subsequent completed candle to close below the low of that exact break candle. Only then is a SELL setup eligible.
-- The break candle's low/high defines structural invalidation, with an ATR-based safety buffer. Excessive stop distance is rejected using the timeframe's existing risk-distance ceiling.
-- TP1/TP2/TP3 are 1R/2R/3R from the confirmed entry close. Signals use completed candles only and remain paper/manual; no account API keys or automatic order execution are used.
-- The engine fingerprint and strategy diagnostics identify the new logic. Technical score is not a calibrated win probability and no strategy guarantees profits; validate with fees, spread, slippage and out-of-sample testing.
+## Active engine: AS AI ANALYST QUANT ENGINE
+- The single active trade-generation engine is `as_ai_analyst_strategy.py`, fingerprint `AS-AI-ANALYST-QUANT-V1-20261215`. The previous false-breakout reversal engine and separate US entry engine are no longer selected for live signal generation.
+- One shared analysis model covers all seven markets: Binance Spot, Binance Futures, Binance Alpha, US stocks, US contracts, Saudi equities, and Forex/Gold. Each market retains its own public data adapter and eligibility universe.
+- Six completed-candle timeframes are evaluated independently: 15m, 1h, 4h, 1d, 1w and 1M. The engine combines EMA20/EMA50 trend alignment and slope, RSI momentum, 20-candle relative volume, confirmed breakout or EMA20 pullback, directional candle confirmation, ATR and recent swing structure.
+- A trade is published only when the evidence score meets the minimum threshold and the structural stop passes timeframe-specific risk limits. Spot remains BUY-only. No setup means WAIT; missing, stale or conflicting data never creates a trade.
+- Entry is anchored to a validated live quote. TP1/TP2/TP3 are 1R/2R/3R and stop placement is structural. Displayed technical score is an evidence-quality score, not a calibrated win probability.
+- This is a deterministic quantitative analyst, not a hosted generative LLM. Market scanning and trade publication do not require `OPENAI_API_KEY`; no AI API call is made by the signal engine.
+- All signals remain paper/manual. No broker credentials, account API keys, or automatic order execution are used.
 
 ## Signal lifecycle
 - Every market and timeframe is evaluated independently by the same false-breakout close-reversal engine.
@@ -47,7 +47,7 @@ Production-oriented market intelligence terminal.
 - Expose port 8080.
 - Prefer a persistent PostgreSQL database through `DATABASE_URL`. SQLite is acceptable only when `DATA_DIR` points to a persistent mounted volume; the default local SQLite path is not production-durable.
 - Configure a persistent random `SECRET_KEY` and `COOKIE_SECURE=true`. The public sentiment dashboard scans on demand and does not require the legacy market scheduler.
-- The active False Breakout Close Reversal scanner runs on a staggered 15-minute schedule across markets. It uses public candle data and paper/manual signals only.
+- The active AS AI Analyst Quant scanner runs on a staggered 15-minute schedule across all seven markets using public candle data; trade signals remain paper/manual and do not require an OpenAI API key. It uses public candle data and paper/manual signals only.
 - `/ready` requires a durable database configuration (PostgreSQL or an explicitly configured `DATA_DIR` volume) and a persistent `SECRET_KEY`; no background market scheduler is required.
 - Configure `ADMIN_EMAIL` and a unique `ADMIN_PASSWORD` (14+ characters) before first boot if first-admin provisioning is needed.
 - Never commit or share secrets. Rotate credentials after any security incident and update them at the provider and deployment environment.
