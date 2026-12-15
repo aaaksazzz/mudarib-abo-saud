@@ -5,7 +5,7 @@ from unittest.mock import patch
 os.environ.setdefault("ENABLE_AUTO_SCAN", "false")
 
 import app as platform_app
-import breakout_50_strategy as active_strategy
+import as_ai_analyst_strategy as active_strategy
 import us_day_trader_strategy as retired_strategy
 
 
