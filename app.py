@@ -8,7 +8,7 @@ import requests
 import xml.etree.ElementTree as ET
 import html
 import market_adapters
-import as_ai_analyst_strategy as breakout_50_strategy
+import as_ai_analyst_strategy
 from flask import Flask, request, jsonify, send_from_directory, session, g
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -440,7 +440,7 @@ def pro_theme(): return send_from_directory(APP_DIR, "pro-theme.css")
 def compat_styles(): return send_from_directory(APP_DIR, "compat.css")
 @app.get("/api/strategy/status")
 def strategy_status():
-    diagnostic=breakout_50_strategy.diagnostic_self_test()
+    diagnostic=as_ai_analyst_strategy.diagnostic_self_test()
     ready=bool(diagnostic.get("ok"))
     return jsonify({
         "ok":ready,
@@ -485,7 +485,7 @@ def persistent_secret_configured(value):
 def readiness():
     checks={"database":False,"persistent_database":False,
             "persistent_secret":persistent_secret_configured(os.environ.get("SECRET_KEY")),
-            "as_ai_analyst_engine":breakout_50_strategy.diagnostic_self_test().get("ok",False),
+            "as_ai_analyst_engine":as_ai_analyst_strategy.diagnostic_self_test().get("ok",False),
             "legacy_us_engine_retired":True}
     try:
         db.session.execute(text("SELECT 1"))
@@ -732,7 +732,7 @@ def provider_status(m):
     if not item:
         return {"configured":False,"health":"unknown","source":None,"requires_api_key":False}
     return {**item,"configured":True,"health":"not_probed","health_note":"Adapter presence only; live connectivity is not tested by this endpoint",
-            "requires_api_key":False,"access":"public_no_key","analysis":("false_breakout_close_reversal" if m in us_day_trader_strategy.MARKETS else "false_breakout_close_reversal")}
+            "requires_api_key":False,"access":"public_no_key","analysis":("as_ai_analyst_quant")}
 def fetch_json(url,params=None):
     last_error=None
     for attempt in range(3):
@@ -861,18 +861,18 @@ def klines(market,symbol,interval,limit=120):
     base=BINANCE_FUTURES if market=="futures" else BINANCE_SPOT
     path="/fapi/v1/klines" if market=="futures" else "/api/v3/klines"
     return fetch_json(base+path,{"symbol":symbol,"interval":interval,"limit":limit})
-TIMEFRAMES=breakout_50_strategy.TIMEFRAMES
+TIMEFRAMES=as_ai_analyst_strategy.TIMEFRAMES
 
-STRATEGY_FINGERPRINT=breakout_50_strategy.STRATEGY_FINGERPRINT
+STRATEGY_FINGERPRINT=as_ai_analyst_strategy.STRATEGY_FINGERPRINT
 AS_AI_ANALYST_REASON_PREFIX="AS AI ANALYST:"
-BREAKOUT_REASON_PREFIX=AS_AI_ANALYST_REASON_PREFIX
+ACTIVE_STRATEGY_REASON_PREFIX=AS_AI_ANALYST_REASON_PREFIX
 
 def strategy_reason_prefix(market):
-    return BREAKOUT_REASON_PREFIX
+    return ACTIVE_STRATEGY_REASON_PREFIX
 
 def strategy_engine_for_market(market):
     # One active, auditable entry engine for every supported market.
-    return breakout_50_strategy
+    return as_ai_analyst_strategy
 
 def strategy_engine_name(market):
     return "AS AI ANALYST QUANT ENGINE"
@@ -880,13 +880,13 @@ def strategy_engine_name(market):
 def strategy_status_summary():
     active_current=Trade.query.filter(
         Trade.status.in_(OPEN_TRADE_STATUSES),Trade.expires_at>utcnow(),
-        Trade.reason.like(BREAKOUT_REASON_PREFIX+"%")
+        Trade.reason.like(ACTIVE_STRATEGY_REASON_PREFIX+"%")
     ).count()
     active_legacy=Trade.query.filter(
         Trade.status.in_(OPEN_TRADE_STATUSES),Trade.expires_at>utcnow(),
-        Trade.reason.not_like(BREAKOUT_REASON_PREFIX+"%")
+        Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%")
     ).count()
-    primary=breakout_50_strategy.diagnostic_self_test()
+    primary=as_ai_analyst_strategy.diagnostic_self_test()
     active_scheduler=globals().get("scheduler")
     return jsonify({
         "ok":bool(primary.get("ok")),"engine":"AS AI ANALYST QUANT ENGINE",
@@ -904,7 +904,7 @@ def strategy_status_summary():
 @app.get("/api/strategy/smart-money")
 @app.get("/api/strategy/breakout-50")
 @app.get("/api/strategy/as-ai-analyst")
-def breakout_50_strategy_status():
+def as_ai_analyst_strategy_status():
     market=str(request.args.get("market","")).strip().lower()
     if market not in MARKETS:
         return json_error("السوق غير معروف",404)
@@ -1034,7 +1034,7 @@ def filter_fresh_signals(signals, universe, now=None):
             current=live_prices.get(signal.get("symbol"))
             side=signal.get("side")
             direction=1.0 if side=="BUY" else -1.0
-            interval_ms=breakout_50_strategy.INTERVAL_MS.get(signal.get("timeframe"))
+            interval_ms=as_ai_analyst_strategy.INTERVAL_MS.get(signal.get("timeframe"))
             if not interval_ms or not candle_time or now_ms-(candle_time+interval_ms)>interval_ms*1.5+120000:
                 rejected_old+=1
                 continue
@@ -1065,7 +1065,7 @@ def filter_fresh_signals(signals, universe, now=None):
                 continue
             # Keep TP1 anchored to the previous structural swing. Only the
             # extension targets are recalculated from the live quote.
-            targets=breakout_50_strategy.target_prices(current,side,stop)
+            targets=as_ai_analyst_strategy.target_prices(current,side,stop)
             if not targets:
                 rejected_moved+=1
                 continue
@@ -1096,7 +1096,7 @@ def expire_stale_trades(market=None):
 def evaluate_trade_outcome_from_bars(trade,rows,now_ms=None):
     """Replay completed OHLC bars using the trade's own timeframe."""
     now_ms=now_ms if now_ms is not None else int(utcnow().timestamp()*1000)
-    interval_ms=breakout_50_strategy.INTERVAL_MS.get(trade.timeframe)
+    interval_ms=as_ai_analyst_strategy.INTERVAL_MS.get(trade.timeframe)
     if not interval_ms:
         return trade.status,0
     try:
@@ -1238,7 +1238,7 @@ def timeframe_bucket(frame,now):
 
 def market_scan_timeframes(market):
     """Expose the same independently-calculated frames for every supported market."""
-    return breakout_50_strategy.TIMEFRAMES
+    return as_ai_analyst_strategy.TIMEFRAMES
 
 
 def align_signals_with_market_bias(signals, market_bias):
@@ -1253,7 +1253,7 @@ def trade_passes_frame_risk(trade):
     Keep the strategy's frame-specific structural-risk limits authoritative.
     """
     try:
-        profile=breakout_50_strategy.FRAME_PROFILES.get(trade.timeframe)
+        profile=as_ai_analyst_strategy.FRAME_PROFILES.get(trade.timeframe)
         entry=float(trade.entry)
         stop=float(trade.stop)
         side=str(trade.side)
@@ -2012,7 +2012,7 @@ with app.app_context():
     # Retire open records from every previous strategy immediately on upgrade.
     Trade.query.filter(
         Trade.status.in_(OPEN_TRADE_STATUSES),
-        Trade.reason.not_like(BREAKOUT_REASON_PREFIX+"%"),
+        Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%"),
         Trade.reason.not_like(US_DAY_TRADER_REASON_PREFIX+"%")
     ).update({"status":"superseded"}, synchronize_session=False)
     db.session.commit()
