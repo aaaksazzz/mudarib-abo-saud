@@ -1940,10 +1940,19 @@ def grant_subscription_by_email():
         return json_error("البريد الإلكتروني غير صحيح")
     u=User.query.filter_by(email=email).first()
     if not u: return json_error("الحساب غير مسجل بعد؛ يجب إنشاء الحساب أولاً",404)
-    if data.get("lifetime") is not True: return json_error("نوع الاشتراك غير صحيح")
-    u.subscription_until=None
-    u.subscription_plan="lifetime"
-    audit("lifetime_subscription_granted",u.email)
+    if data.get("lifetime") is True:
+        u.subscription_until=None
+        u.subscription_plan="lifetime"
+        audit("lifetime_subscription_granted",u.email)
+    else:
+        try: months=int(data.get("months",0))
+        except (TypeError,ValueError): return json_error("مدة الاشتراك غير صحيحة")
+        if months not in (1,2,3,6,12): return json_error("اختر مدة من شهر إلى سنة")
+        days=months*30
+        base=max(aware(u.subscription_until) or utcnow(),utcnow())
+        u.subscription_until=base+timedelta(days=days)
+        u.subscription_plan={1:"monthly",2:"two_months",3:"three_months",6:"six_months",12:"yearly"}[months]
+        audit("manual_subscription_granted",f"{u.email}:{days}d")
     db.session.commit()
     return jsonify({"ok":True,"user":user_json(u)})
 @app.patch("/api/admin/users/<int:user_id>")
