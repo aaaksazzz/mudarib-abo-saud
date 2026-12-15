@@ -148,7 +148,7 @@ def install(core):
             )
         except Exception as exc:
             core.db.session.rollback()
-            return log_run("ai_market_review", "failed", core.safe_error(exc), {"market": market})
+            return log_run("ai_market_review", "failed", "تعذر فحص السوق: " + type(exc).__name__, {"market": market})
 
     DESIGN_PRESETS = {
         "emerald": {"bg":"#070b12","surface":"#0c1420","surface2":"#101c2b","line":"#1b2a3b","text":"#edf4fb","muted":"#8394a9","accent":"#43d6ad","accent2":"#19a987","blue":"#75a7ff","gold":"#d9b56d","red":"#ff777f"},
