@@ -8,8 +8,7 @@ import requests
 import xml.etree.ElementTree as ET
 import html
 import market_adapters
-import breakout_50_strategy
-import us_day_trader_strategy
+import as_ai_analyst_strategy as breakout_50_strategy
 from flask import Flask, request, jsonify, send_from_directory, session, g
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -445,11 +444,11 @@ def strategy_status():
     ready=bool(diagnostic.get("ok"))
     return jsonify({
         "ok":ready,
-        "engine":"STP FALSE BREAKOUT CLOSE REVERSAL",
+        "engine":"AS AI ANALYST QUANT ENGINE",
         "strategy_fingerprint":STRATEGY_FINGERPRINT,
         "strategy_ready":ready,
         "strategy_checks":diagnostic.get("checks",{}),
-        "retired_engines":["US DAY TRADER MULTI-SETUP","ICT/SMC TREND FOLLOW","SMART MONEY SWEEP/FVG","PRICE ACTION QUANT V2/V3/V4","NORMAL-DIRECTION BREAKOUT 50"],
+        "retired_engines":["FALSE BREAKOUT CLOSE REVERSAL","ICT/SMC TREND FOLLOW","SMART MONEY SWEEP/FVG","PRICE ACTION QUANT V2/V3/V4","NORMAL-DIRECTION BREAKOUT 50"],
         "manual_only":True
     })
 
@@ -865,8 +864,8 @@ def klines(market,symbol,interval,limit=120):
 TIMEFRAMES=breakout_50_strategy.TIMEFRAMES
 
 STRATEGY_FINGERPRINT=breakout_50_strategy.STRATEGY_FINGERPRINT
-US_DAY_TRADER_REASON_PREFIX="STP FALSE BREAKOUT CLOSE REVERSAL:"
-BREAKOUT_REASON_PREFIX="STP FALSE BREAKOUT CLOSE REVERSAL:"
+AS_AI_ANALYST_REASON_PREFIX="AS AI ANALYST:"
+BREAKOUT_REASON_PREFIX=AS_AI_ANALYST_REASON_PREFIX
 
 def strategy_reason_prefix(market):
     return BREAKOUT_REASON_PREFIX
@@ -876,7 +875,7 @@ def strategy_engine_for_market(market):
     return breakout_50_strategy
 
 def strategy_engine_name(market):
-    return "STP FALSE BREAKOUT CLOSE REVERSAL"
+    return "AS AI ANALYST QUANT ENGINE"
 @app.get("/api/strategy-status")
 def strategy_status_summary():
     active_current=Trade.query.filter(
@@ -890,20 +889,20 @@ def strategy_status_summary():
     primary=breakout_50_strategy.diagnostic_self_test()
     active_scheduler=globals().get("scheduler")
     return jsonify({
-        "ok":bool(primary.get("ok")),"engine":"STP FALSE BREAKOUT CLOSE REVERSAL",
+        "ok":bool(primary.get("ok")),"engine":"AS AI ANALYST QUANT ENGINE",
         "current_active":active_current,"legacy_active":active_legacy,
         "legacy_removed":active_legacy==0,"manual_only":True,
         "strategy_fingerprint":STRATEGY_FINGERPRINT,
         "strategy_ready":bool(primary.get("ok")),
         "strategy_checks":primary.get("checks",{}),
-        "retired_engines":["US DAY TRADER MULTI-SETUP","ICT/SMC TREND FOLLOW","SMART MONEY SWEEP/FVG","PRICE ACTION QUANT V2/V3/V4","NORMAL-DIRECTION BREAKOUT 50"],
+        "retired_engines":["FALSE BREAKOUT CLOSE REVERSAL","ICT/SMC TREND FOLLOW","SMART MONEY SWEEP/FVG","PRICE ACTION QUANT V2/V3/V4","NORMAL-DIRECTION BREAKOUT 50"],
         "auto_scan_enabled":bool(globals().get("AUTO_SCAN_ENABLED",False)),
         "scheduler_running":bool(active_scheduler and active_scheduler.running)
     })
 
 
 @app.get("/api/strategy/smart-money")
-@app.get("/api/strategy/breakout-50")
+@app.get("/api/strategy/as-ai-analyst")
 def breakout_50_strategy_status():
     market=str(request.args.get("market","")).strip().lower()
     if market not in MARKETS:
@@ -969,7 +968,7 @@ def record_scan_failure(frame_stats,frame,item,code):
 
 
 def build_signal(market,item,timeframe,market_bias=None):
-    """Build a signal using the single active Breakout 50 + Volume Profile engine."""
+    """Build a signal using the single active AS AI Analyst quant engine."""
     symbol=item["symbol"]
     rows=klines(market,symbol,timeframe,250)
     required_rows=46
@@ -1274,7 +1273,7 @@ def _run_market_scan_unlocked(market,force=False):
     if market not in MARKETS:
         raise ValueError("Unknown market "+str(market))
     now=utcnow()
-    # Retire all still-open signals produced by the replaced single-timeframe engine.
+    # Retire all still-open signals produced by the replaced legacy strategy.
     Trade.query.filter(
         Trade.market==market, Trade.status.in_(OPEN_TRADE_STATUSES),
         Trade.expires_at>now, Trade.reason.like("SMART FLOW QUANT:%")
@@ -1287,8 +1286,8 @@ def _run_market_scan_unlocked(market,force=False):
         try:
             last=aware(datetime.fromisoformat(scan_row.value))
             all_frames_current=all(
-                db.session.get(Setting,f"scan-frame:breakout-50:{market}:{frame}") is not None
-                and db.session.get(Setting,f"scan-frame:breakout-50:{market}:{frame}").value==str(timeframe_bucket(frame,now))
+                db.session.get(Setting,f"scan-frame:as-ai-analyst:{market}:{frame}") is not None
+                and db.session.get(Setting,f"scan-frame:as-ai-analyst:{market}:{frame}").value==str(timeframe_bucket(frame,now))
                 for frame in market_scan_timeframes(market)
             )
             # Throttle repeated failed/partial provider scans too. A healthy
@@ -1313,7 +1312,7 @@ def _run_market_scan_unlocked(market,force=False):
     for frame in scan_frames:
         bucket=timeframe_bucket(frame,now)
         frame_buckets[frame]=bucket
-        frame_row=db.session.get(Setting,f"scan-frame:breakout-50:{market}:{frame}")
+        frame_row=db.session.get(Setting,f"scan-frame:as-ai-analyst:{market}:{frame}")
         if frame_row is None or frame_row.value!=str(bucket):
             frames_to_scan.append(frame)
     if not frames_to_scan:
@@ -1524,7 +1523,7 @@ def _run_market_scan_unlocked(market,force=False):
         for signal in frame_signals[:3]:
             marker=str(signal["signal_candle_time"])
             key=(signal["symbol"],frame,marker)
-            setting_key=f"signal-candle:breakout-50:{market}:{signal['symbol']}:{frame}"
+            setting_key=f"signal-candle:as-ai-analyst:{market}:{signal['symbol']}:{frame}"
             candle_row=db.session.get(Setting,setting_key)
             previous=existing_by_key.get(key)
             if candle_row and candle_row.value==marker:
@@ -1579,7 +1578,7 @@ def _run_market_scan_unlocked(market,force=False):
     else:
         cursor_row.value=str(next_cursor)
     for frame in frames_to_scan:
-        frame_key=f"scan-frame:breakout-50:{market}:{frame}"
+        frame_key=f"scan-frame:as-ai-analyst:{market}:{frame}"
         frame_row=db.session.get(Setting,frame_key)
         bucket_value=str(frame_buckets[frame])
         if frame_row is None:
