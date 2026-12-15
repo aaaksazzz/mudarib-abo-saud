@@ -136,7 +136,9 @@ def trade_json(trade):
         "entry":trade.entry,"stop":trade.stop,"tp1":trade.tp1,"tp2":trade.tp2,
         "tp3":trade.tp3,"score":trade.score,"timeframe":trade.timeframe,
         "reward_risk":(round(abs(trade.tp3-trade.entry)/abs(trade.entry-trade.stop),2) if abs(trade.entry-trade.stop)>0 else None),
-        "reason":"إعداد فني مؤكد","status":trade.status,
+        "reason":"إعداد فني مؤكد",
+        "analysis_summary":("اتجاه صاعد وزخم متوافق مع تأكيد سعري ووقف أسفل القاع الهيكلي." if trade.side=="BUY" else "اتجاه هابط وزخم متوافق مع تأكيد سعري ووقف أعلى القمة الهيكلية."),
+        "status":trade.status,
         "created_at":iso(trade.created_at),"expires_at":iso(trade.expires_at),
         "result_pct":trade.result_pct,"change_pct":trade.change_15m_pct,
     }
