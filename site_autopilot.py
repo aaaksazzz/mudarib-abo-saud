@@ -89,23 +89,10 @@ def install(core):
                 "tokens": int((usage or {}).get("total_tokens") or 0)}
 
     def daily_editorial():
-        if not os.getenv("OPENAI_API_KEY"):
-            raise RuntimeError("مفتاح OpenAI غير مضاف")
-        day = core.utcnow().date().isoformat()
-        feeds = core._cached_google_news("ar", int(core.time.time() // 1800))[:18]
-        if not feeds:
-            raise RuntimeError("لم تصل أخبار تداول موثوقة؛ لم يتم إنشاء مقال")
-        payload = {
-            "task": "أنشئ مقالاً تعليمياً أصلياً مرتبطاً بموضوع تداول متكرر في الأخبار، مع تجنب ادعاء أن حدثاً ما وقع إن لم تثبته المصادر.",
-            "date_utc": day,
-            "headlines": [{"title": x.get("title"), "publisher": x.get("source"),
-                           "published_at": x.get("published_at"), "source_url": x.get("link")}
-                          for x in feeds[:12]]
-        }
-        result = create_article("blog", payload, "daily-editorial-" + day)
-        if not result:
-            return log_run("daily_editorial", "skipped", "مقال اليوم موجود مسبقاً")
-        return log_run("daily_editorial", "success", "نُشر مقال تداول جديد", result, result["tokens"])
+        result = core.publish_daily_blog_article()
+        if not result.get("published"):
+            return log_run("daily_editorial", "skipped", "مقال اليوم موجود مسبقاً", result)
+        return log_run("daily_editorial", "success", "نُشر مقال تداول تعليمي تلقائياً دون مفتاح AI", result)
 
     def news_digest():
         if not os.getenv("OPENAI_API_KEY"):
