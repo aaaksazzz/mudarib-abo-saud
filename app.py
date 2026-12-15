@@ -10,7 +10,6 @@ import html
 import market_adapters
 import as_ai_analyst_strategy
 import stp_autoblog
-from zoneinfo import ZoneInfo
 from flask import Flask, request, jsonify, send_from_directory, session, g
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -2190,7 +2189,7 @@ def write_scan_runtime(market,status,started_at=None,finished_at=None,result=Non
 def publish_daily_blog_article():
     """Publish one curated trading-education article per Riyadh calendar day."""
     with app.app_context():
-        day=utcnow().astimezone(ZoneInfo("Asia/Riyadh")).date()
+        day=utcnow().astimezone(timezone(timedelta(hours=3))).date()
         day_key=day.isoformat()
         marker=db.session.get(Setting,"autoblog:last_published_date")
         if marker and marker.value==day_key:
