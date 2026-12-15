@@ -128,70 +128,27 @@ def install(core):
         return log_run("news_digest", "success", "نُشر موجز أخبار تداول موثق بالمصادر", result, result["tokens"])
 
     def ai_market_review(market):
-        if not os.getenv("OPENAI_API_KEY"):
-            raise RuntimeError("مفتاح OpenAI غير مضاف")
-        if not within_budget():
-            return log_run("ai_market_review", "skipped", "وصل الفحص إلى حد الاستخدام اليومي", {"market": market})
-        tickers = core.market_tickers(market)
-        if not tickers:
-            raise ValueError("لا توجد رموز متاحة من مصدر السوق")
-        def rank(x):
-            return float(x.get("quote_volume") or x.get("turnover") or x.get("volume") or 0)
-        candidates = sorted(tickers, key=rank, reverse=True)
-        candidate = candidates[0]
-        symbol = str(candidate.get("symbol") or "").upper()
-        if not symbol or symbol not in core.market_symbols(market):
-            raise ValueError("رمز السوق غير صالح")
-        frames = {}
-        for frame in ai.FRAMES:
-            raw = core.klines(market, symbol, frame, 100)
-            frames[frame] = ai._bar_summary(raw[:-1] if isinstance(raw, list) and len(raw) > 1 else [])
-        prompt = {
-            "task": "مراجعة آلية مستقلة للرمز الأعلى سيولة المتاح من السوق. افحص كل الفريمات واختر قراراً واحداً للفريم 15m. لا تجبر صفقة.",
-            "market": market, "symbol": symbol, "timeframe": "15m",
-            "as_of_utc": core.iso(core.utcnow()),
-            "ticker_context": {"last_price": candidate.get("price"), "change_pct": candidate.get("change_pct"),
-                               "quote_volume": candidate.get("quote_volume")},
-            "frames": frames
-        }
-        answer, model, usage = ai._call_openai(json.dumps(prompt, ensure_ascii=False), structured=True)
-        result = json.loads(answer)
-        action = result.get("action")
-        if market == "spot" and action == "SELL":
-            action = "WAIT"
-        trade_json = None
-        entry, stop = result.get("entry"), result.get("stop")
-        if action in ("BUY", "SELL") and ai._finite(entry) and ai._finite(stop):
-            entry, stop = float(entry), float(stop)
-            last = float(frames["15m"]["last_close"])
-            risk = abs(entry - stop)
-            correct = stop < entry if action == "BUY" else stop > entry
-            if correct and entry > 0 and stop > 0 and 0.0002 <= risk / entry <= 0.10 and abs(entry / last - 1) <= 0.02:
-                reason = (ai.TRADE_PREFIX + " " + str(result.get("thesis") or "") +
-                          " | تأكيد: " + str(result.get("confirmation") or "") +
-                          " | إبطال: " + str(result.get("invalidation") or ""))[:1900]
-                duplicate = core.Trade.query.filter(
-                    core.Trade.market == market, core.Trade.symbol == symbol,
-                    core.Trade.timeframe == "15m", core.Trade.reason.like(ai.TRADE_PREFIX + "%"),
-                    core.Trade.status.in_(core.OPEN_TRADE_STATUSES),
-                    core.Trade.expires_at > core.utcnow()
-                ).first()
-                if not duplicate:
-                    sign = 1 if action == "BUY" else -1
-                    trade = core.Trade(
-                        market=market, symbol=symbol, side=action, entry=entry, stop=stop,
-                        tp1=entry + sign*risk, tp2=entry + sign*risk*2, tp3=entry + sign*risk*3,
-                        score=max(0, min(100, int(result.get("confidence") or 0))),
-                        timeframe="15m", reason=reason, expires_at=core.utcnow()+timedelta(hours=24)
-                    )
-                    core.db.session.add(trade)
-                    core.db.session.commit()
-                    trade_json = core.trade_json(trade)
-        tokens = int((usage or {}).get("total_tokens") or 0)
-        return log_run("ai_market_review", "success",
-                       f"{market} · {symbol} · {action}", 
-                       {"market": market, "symbol": symbol, "action": action, "analysis": result,
-                        "model": model, "paper_trade": trade_json}, tokens)
+        """Delegate scheduled market review to the one active AS AI Analyst scanner."""
+        try:
+            result = core.run_market_scan(market, force=False)
+            signals = result.get("signals") or []
+            summary = {
+                "market": market,
+                "engine": "AS AI ANALYST QUANT ENGINE",
+                "strategy_fingerprint": core.STRATEGY_FINGERPRINT,
+                "signals": signals,
+                "data_status": result.get("data_status", "unknown"),
+                "scanned_timeframes": result.get("scanned_timeframes", []),
+                "manual_only": True,
+            }
+            return log_run(
+                "ai_market_review", "success",
+                f"{market} · {len(signals)} صفقات ورقية من المحرك الموحد",
+                summary,
+            )
+        except Exception as exc:
+            core.db.session.rollback()
+            return log_run("ai_market_review", "failed", core.safe_error(exc), {"market": market})
 
     DESIGN_PRESETS = {
         "emerald": {"bg":"#070b12","surface":"#0c1420","surface2":"#101c2b","line":"#1b2a3b","text":"#edf4fb","muted":"#8394a9","accent":"#43d6ad","accent2":"#19a987","blue":"#75a7ff","gold":"#d9b56d","red":"#ff777f"},
