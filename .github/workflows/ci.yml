@@ -100,6 +100,10 @@ jobs:
           assert second_article.get("reason") == "already_published_today"
           with app.app_context():
             assert Article.query.filter_by(kind="blog", published=True).count() >= 1
+            published_slug = Article.query.filter_by(kind="blog", published=True).order_by(Article.created_at.desc()).first().slug
+          article_page = client.get("/blog/"+published_slug)
+          assert article_page.status_code == 200 and b"<h2>" in article_page.data and b"/plans" in article_page.data and b"/support.js" in article_page.data
+          assert published_slug.encode() in client.get("/sitemap.xml").data
           assert client.get("/api/trades").status_code == 200
           strategy_status = client.get("/api/strategy/status").get_json()
           assert strategy_status["strategy_fingerprint"].startswith("AS-AI-ANALYST-QUANT-V1-"), strategy_status
