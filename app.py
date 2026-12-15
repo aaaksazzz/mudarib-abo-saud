@@ -485,7 +485,7 @@ def persistent_secret_configured(value):
 def readiness():
     checks={"database":False,"persistent_database":False,
             "persistent_secret":persistent_secret_configured(os.environ.get("SECRET_KEY")),
-            "false_breakout_engine":breakout_50_strategy.diagnostic_self_test().get("ok",False),
+            "as_ai_analyst_engine":breakout_50_strategy.diagnostic_self_test().get("ok",False),
             "legacy_us_engine_retired":True}
     try:
         db.session.execute(text("SELECT 1"))
@@ -902,6 +902,7 @@ def strategy_status_summary():
 
 
 @app.get("/api/strategy/smart-money")
+@app.get("/api/strategy/breakout-50")
 @app.get("/api/strategy/as-ai-analyst")
 def breakout_50_strategy_status():
     market=str(request.args.get("market","")).strip().lower()
