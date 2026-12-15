@@ -2150,8 +2150,7 @@ with app.app_context():
     # Retire open records from every previous strategy immediately on upgrade.
     Trade.query.filter(
         Trade.status.in_(OPEN_TRADE_STATUSES),
-        Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%"),
-        Trade.reason.not_like(US_DAY_TRADER_REASON_PREFIX+"%")
+        Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%")
     ).update({"status":"superseded"}, synchronize_session=False)
     db.session.commit()
     provision_admin_from_env()
