@@ -50,6 +50,27 @@ class ASAIAnalystStrategyTests(unittest.TestCase):
         result = strategy.analyze("spot", "BTCUSDT", rows, "15m")
         self.assertIsNone(result)
 
+    def test_downtrend_pullback_can_publish_confirmed_sell(self):
+        closes = [150 - i * 0.08 + 1.2 * math.sin(i * 0.45) for i in range(100)]
+        ema20 = strategy._ema(closes[:-1], 20)[-1]
+        rows = []
+        for i, close in enumerate(closes):
+            op = close + 0.15
+            high = close + 0.35
+            low = close - 0.45
+            volume = 100
+            if i == 98:
+                high = ema20 - 0.08
+                volume = 160
+            rows.append([i * 900000, op, high, low, close, volume])
+        result = strategy.analyze("futures", "ETHUSDT", rows, "15m")
+        self.assertIsNotNone(result)
+        self.assertEqual(result["side"], "SELL")
+        self.assertGreater(result["stop"], result["entry"])
+        self.assertGreater(result["entry"], result["tp1"])
+        self.assertGreater(result["tp1"], result["tp2"])
+        self.assertGreater(result["tp2"], result["tp3"])
+
     def test_insufficient_or_sideways_data_is_rejected(self):
         short = [[i * 900000, 100, 101, 99, 100, 10] for i in range(40)]
         self.assertIsNone(strategy.analyze("futures", "BTCUSDT", short, "15m"))
