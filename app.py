@@ -1,4 +1,4 @@
-import os, re, secrets, hashlib, hmac, time, json, math, shutil
+import os, re, secrets, hashlib, hmac, time, json, math, shutil, calendar
 from datetime import datetime, timedelta, timezone
 from functools import wraps, lru_cache
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 import html
 import market_adapters
 import as_ai_analyst_strategy
+import stp_autoblog
 from flask import Flask, request, jsonify, send_from_directory, session, g
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -74,14 +75,16 @@ BINANCE_FUTURES="https://fapi.binance.com"
 STABLES={"USDT","USDC","BUSD","FDUSD","TUSD","USDP","DAI","USDE","USDS","USTC"}
 OPEN_TRADE_STATUSES=("active","tp1_hit","tp2_hit")
 PAYMENT_PLANS=[
-    {"id":"monthly","name":"شهري","months":1,"price_usd":29.0,"discount_pct":0,"total_usd":29.0},
+    {"id":"monthly","name":"شهر واحد","months":1,"price_usd":29.0,"discount_pct":0,"total_usd":29.0},
+    {"id":"two_months","name":"شهرين","months":2,"price_usd":58.0,"discount_pct":0,"total_usd":58.0},
+    {"id":"three_months","name":"3 أشهر","months":3,"price_usd":87.0,"discount_pct":0,"total_usd":87.0},
     {"id":"six_months","name":"6 أشهر","months":6,"price_usd":165.3,"discount_pct":5,"total_usd":165.3,"regular_usd":174.0},
-    {"id":"yearly","name":"سنوي","months":12,"price_usd":313.2,"discount_pct":10,"total_usd":313.2,"regular_usd":348.0},
+    {"id":"yearly","name":"سنة كاملة","months":12,"price_usd":313.2,"discount_pct":10,"total_usd":313.2,"regular_usd":348.0},
 ]
 PAYMENT_METHODS={
     "usdt_trc20":{"label":"USDT · TRC20","address":"TMWUt7upZhPDtaKDxVzCHh4uhL7ZVM2PN6"},
     "sol":{"label":"Solana · SOL","address":"8mUuMV7WFNTsFEmGsw3t5EpTWGUzw5618Mjgh1svugaH"},
-    "binance_uid":{"label":"معرّف حساب Binance","value":"28191866"},
+    "binance_uid":{"label":"Binance Pay · UID","value":os.environ.get("BINANCE_PAY_UID","28191866").strip()},
 }
 
 class User(db.Model):
@@ -158,6 +161,17 @@ class Article(db.Model):
     canonical_slug=db.Column(db.String(240), nullable=False, default="", index=True)
     created_at=db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
 
+class SupportMessage(db.Model):
+    id=db.Column(db.Integer, primary_key=True)
+    user_id=db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True, index=True)
+    session_key=db.Column(db.String(64), nullable=True, index=True)
+    email=db.Column(db.String(254), nullable=False, default="")
+    message=db.Column(db.Text, nullable=False)
+    reply=db.Column(db.Text, nullable=False, default="")
+    status=db.Column(db.String(20), nullable=False, default="open", index=True)
+    created_at=db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), index=True)
+    replied_at=db.Column(db.DateTime)
+
 class Audit(db.Model):
     id=db.Column(db.Integer, primary_key=True)
     actor_id=db.Column(db.Integer)
@@ -181,6 +195,13 @@ class DailyVisitor(db.Model):
 def utcnow(): return datetime.now(timezone.utc)
 def iso(dt): return dt.isoformat() if dt else None
 def aware(dt): return dt.replace(tzinfo=timezone.utc) if dt and dt.tzinfo is None else dt
+def add_calendar_months(dt, months):
+    dt=aware(dt)
+    month_index=dt.month-1+int(months)
+    year=dt.year+month_index//12
+    month=month_index%12+1
+    day=min(dt.day,calendar.monthrange(year,month)[1])
+    return dt.replace(year=year,month=month,day=day)
 def json_error(message, code=400): return jsonify({"ok":False,"error":message}),code
 def csrf_token():
     if "csrf" not in session: session["csrf"]=secrets.token_urlsafe(32)
@@ -400,13 +421,23 @@ def public_article_page(slug):
         return json_error("المقال غير موجود",404)
     title=html.escape(article.meta_title or article.title)
     description=html.escape(article.meta_description or article.summary)
-    body="".join("<p>"+html.escape(part.strip())+"</p>" for part in (article.body or "").split("\n\n") if part.strip())
+    body_parts=[]
+    for part in (article.body or "").split("\n\n"):
+        block=part.strip()
+        if not block:
+            continue
+        heading,separator,paragraph=block.partition("\n")
+        if separator and len(heading)<120:
+            body_parts.append("<h2>"+html.escape(heading)+"</h2><p>"+html.escape(paragraph).replace("\n","<br>")+"</p>")
+        else:
+            body_parts.append("<p>"+html.escape(block).replace("\n","<br>")+"</p>")
+    body="".join(body_parts)
     base=os.environ.get("PUBLIC_BASE_URL",request.url_root.rstrip("/")).rstrip("/")
     canonical=base+("/news/" if article_kind=="news" else "/blog/")+article.slug
     locale=(article.language or "ar").replace("_","-")
     siblings=Article.query.filter_by(kind=article_kind,published=True,canonical_slug=article.canonical_slug or article.slug).all()
     alternates="".join('<link rel="alternate" hreflang="'+html.escape((x.language or "ar").replace("_","-"))+'" href="'+html.escape(base+("/news/" if article_kind=="news" else "/blog/")+x.slug)+'">' for x in siblings)
-    page=f"""<!doctype html><html lang="{html.escape(locale)}" dir="{'rtl' if locale.startswith('ar') else 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title><meta name="description" content="{description}"><link rel="canonical" href="{html.escape(canonical)}">{alternates}<meta property="og:type" content="article"><meta property="og:title" content="{title}"><meta property="og:description" content="{description}"><meta property="og:url" content="{html.escape(canonical)}"><meta name="robots" content="index,follow"><script type="application/ld+json">{{"@context":"https://schema.org","@type":"Article","headline":{json.dumps(article.title,ensure_ascii=False)},"description":{json.dumps(article.meta_description or article.summary,ensure_ascii=False)},"datePublished":{json.dumps(iso(article.created_at))},"mainEntityOfPage":{json.dumps(canonical)}}}</script></head><body><main><article><h1>{html.escape(article.title)}</h1><p>{description}</p>{body}</article></main></body></html>"""
+    page=f"""<!doctype html><html lang="{html.escape(locale)}" dir="{'rtl' if locale.startswith('ar') else 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title><meta name="description" content="{description}"><link rel="canonical" href="{html.escape(canonical)}">{alternates}<meta property="og:type" content="article"><meta property="og:title" content="{title}"><meta property="og:description" content="{description}"><meta property="og:url" content="{html.escape(canonical)}"><meta name="robots" content="index,follow"><link rel="stylesheet" href="/support.css?v=20261215.1"><script type="application/ld+json">{{"@context":"https://schema.org","@type":"Article","headline":{json.dumps(article.title,ensure_ascii=False)},"description":{json.dumps(article.meta_description or article.summary,ensure_ascii=False)},"datePublished":{json.dumps(iso(article.created_at))},"mainEntityOfPage":{json.dumps(canonical)}}}</script></head><body><main><article><h1>{html.escape(article.title)}</h1><p>{description}</p>{body}<p><a href="/plans">اشترك في باقات SMART TRADING PRO</a></p></article></main><script src="/support.js?v=20261215.1"></script></body></html>"""
     return page,200,{"Content-Type":"text/html; charset=utf-8","X-Robots-Tag":"index, follow"}
 
 @app.get("/sitemap.xml")
@@ -436,6 +467,10 @@ def standalone_section_route():
 def styles(): return send_from_directory(APP_DIR, "styles.css")
 @app.get("/platform.js")
 def platform_script(): return send_from_directory(APP_DIR, "platform.js")
+@app.get("/support.js")
+def support_script(): return send_from_directory(APP_DIR, "support.js")
+@app.get("/support.css")
+def support_styles(): return send_from_directory(APP_DIR, "support.css")
 @app.get("/pro-theme.css")
 def pro_theme(): return send_from_directory(APP_DIR, "pro-theme.css")
 @app.get("/compat.css")
@@ -614,7 +649,7 @@ def review_payment_submission(submission_id):
         plan=next((p for p in PAYMENT_PLANS if p["id"]==item.plan_id),None)
         if not plan: return json_error("الباقة غير موجودة",409)
         base=max(aware(user.subscription_until) or utcnow(),utcnow())
-        user.subscription_until=base+timedelta(days=int(plan["months"])*30)
+        user.subscription_until=add_calendar_months(base,int(plan["months"]))
         user.subscription_plan=item.plan_id
         item.status="approved"
         audit("payment_verified_subscription_granted",f"{user.email}:{item.amount_usd}USD:{item.method}")
@@ -696,6 +731,9 @@ def system_status():
                     "database":"connected","time":iso(utcnow()),
                     "auto_scan_enabled":auto_scan_enabled,
                     "scheduler_running":bool(active_scheduler and active_scheduler.running),
+                    "autoblog_enabled":bool(AUTO_BLOG_ENABLED),
+                    "autoblog_scheduler_running":bool(blog_scheduler and blog_scheduler.running),
+                    "autoblog_last_published_at":(db.session.get(Setting,"autoblog:last_published_at").value if db.session.get(Setting,"autoblog:last_published_at") else None),
                     "scanner_runtime":runtime})
 
 @app.put("/api/admin/contact")
@@ -1897,10 +1935,24 @@ def grant_subscription(user_id):
         audit("lifetime_subscription_granted",u.email)
         db.session.commit()
         return jsonify({"ok":True,"user":user_json(u)})
-    try: days=int(data.get("days",0))
-    except (TypeError,ValueError): return json_error("مدة الاشتراك غير صحيحة")
-    if days<1 or days>3650: return json_error("مدة الاشتراك يجب أن تكون من يوم إلى 10 سنوات")
-    base=max(aware(u.subscription_until) or utcnow(),utcnow()); u.subscription_until=base+timedelta(days=days); u.subscription_plan=str(data.get("plan","pro"))[:40]; audit("subscription_granted",f"{u.email}:{days}d"); db.session.commit()
+    months_to_add=None
+    if "months" in data:
+        try: months=int(data.get("months",0))
+        except (TypeError,ValueError): return json_error("مدة الاشتراك غير صحيحة")
+        if months not in (1,2,3,6,12): return json_error("اختر مدة من شهر إلى سنة")
+        months_to_add=months
+        days=months*30
+        plan_id={1:"monthly",2:"two_months",3:"three_months",6:"six_months",12:"yearly"}[months]
+    else:
+        try: days=int(data.get("days",0))
+        except (TypeError,ValueError): return json_error("مدة الاشتراك غير صحيحة")
+        if days<1 or days>3650: return json_error("مدة الاشتراك يجب أن تكون من يوم إلى 10 سنوات")
+        plan_id=str(data.get("plan","pro"))[:40]
+    base=max(aware(u.subscription_until) or utcnow(),utcnow())
+    u.subscription_until=add_calendar_months(base,months_to_add) if months_to_add else base+timedelta(days=days)
+    u.subscription_plan=plan_id
+    audit("subscription_granted",f"{u.email}:{days}d")
+    db.session.commit()
     return jsonify({"ok":True,"user":user_json(u)})
 
 @app.post("/api/admin/users/subscription-by-email")
@@ -1913,10 +1965,19 @@ def grant_subscription_by_email():
         return json_error("البريد الإلكتروني غير صحيح")
     u=User.query.filter_by(email=email).first()
     if not u: return json_error("الحساب غير مسجل بعد؛ يجب إنشاء الحساب أولاً",404)
-    if data.get("lifetime") is not True: return json_error("نوع الاشتراك غير صحيح")
-    u.subscription_until=None
-    u.subscription_plan="lifetime"
-    audit("lifetime_subscription_granted",u.email)
+    if data.get("lifetime") is True:
+        u.subscription_until=None
+        u.subscription_plan="lifetime"
+        audit("lifetime_subscription_granted",u.email)
+    else:
+        try: months=int(data.get("months",0))
+        except (TypeError,ValueError): return json_error("مدة الاشتراك غير صحيحة")
+        if months not in (1,2,3,6,12): return json_error("اختر مدة من شهر إلى سنة")
+        days=months*30
+        base=max(aware(u.subscription_until) or utcnow(),utcnow())
+        u.subscription_until=add_calendar_months(base,months)
+        u.subscription_plan={1:"monthly",2:"two_months",3:"three_months",6:"six_months",12:"yearly"}[months]
+        audit("manual_subscription_granted",f"{u.email}:{days}d")
     db.session.commit()
     return jsonify({"ok":True,"user":user_json(u)})
 @app.patch("/api/admin/users/<int:user_id>")
@@ -1960,6 +2021,81 @@ def delete_content(item_id):
     a=db.session.get(Article,item_id)
     if not a: return json_error("المحتوى غير موجود",404)
     db.session.delete(a); audit("content_deleted",item_id); db.session.commit(); return jsonify({"ok":True})
+
+
+def support_auto_reply(message):
+    q=(message or "").strip().lower()
+    if any(k in q for k in ("اشتراك","الباقات","الباقة","subscription","plan","plans","مدة")):
+        return "باقات STP: شهر 29$، شهرين 58$، 3 أشهر 87$، 6 أشهر 165.30$، وسنة 313.20$. سجّل الدخول ثم افتح الاشتراكات والدفع واختر الباقة."
+    if any(k in q for k in ("بايننس","باينانس","binance","تحويل","دفع","payment","pay","txid")):
+        return "الدفع عبر Binance Pay/UID متاح من صفحة الاشتراكات. انسخ UID الظاهر، حوّل المبلغ المحدد، ثم أرسل رقم العملية. التفعيل يتم بعد مراجعة الإدارة والتحقق من وصول المبلغ، وليس فور إرسال الطلب."
+    if any(k in q for k in ("تفعيل","ما فتح","ما يفتح","انتهاء","ينتهي","renew","expire")):
+        return "بعد اعتماد التحويل يُفعّل الاشتراك ويظهر تاريخ الانتهاء في حسابك. إذا دفعت ولم يتفعل، أرسل رقم العملية وبريد حسابك عبر هذه المحادثة."
+    if any(k in q for k in ("صفقة","الصفقات","إشارة","اشارة","دخول","وقف","هدف","tp","sl","trade","signal")):
+        return "افتح السوق المطلوب من القائمة، ثم راجع اتجاه السوق والإطار الزمني وسعر الدخول ووقف الخسارة والأهداف. الإشارات تعليمية/ورقية وليست تنفيذاً تلقائياً أو ضماناً للربح."
+    if any(k in q for k in ("حساب","تسجيل","دخول","كلمة المرور","login","register","password")):
+        return "من زر دخول/حساب جديد أنشئ حساباً ببريدك وكلمة مرور لا تقل عن 12 خانة وتحتوي حروفاً وأرقاماً. إذا نسيت كلمة المرور تواصل مع الإدارة."
+    if any(k in q for k in ("مدونة","مقال","blog","news","خبر")):
+        return "المدونة تعرض مقالات تعليمية عن التداول وإدارة المخاطر، ويتم نشر مقال جديد تلقائياً كل يوم. يمكنك فتح قسم المدونة من القائمة."
+    if any(k in q for k in ("تواصل","الدعم","support","contact","مساعدة")):
+        return "أنت الآن في محادثة دعم STP. الأسئلة الشائعة أجيب عنها فوراً، وإذا أرسلت تفاصيل المشكلة تُسجل كتذكرة وتظهر للإدارة لترد عليك هنا."
+    return None
+
+@app.get("/api/support/messages")
+def my_support_messages():
+    if g.user:
+        rows=SupportMessage.query.filter(or_(SupportMessage.user_id==g.user.id,SupportMessage.session_key==session.get("support_key",""))).order_by(SupportMessage.created_at.asc()).limit(50).all()
+    else:
+        key=session.get("support_key","")
+        rows=SupportMessage.query.filter_by(session_key=key).order_by(SupportMessage.created_at.asc()).limit(50).all() if key else []
+    return jsonify({"ok":True,"messages":[{"id":x.id,"message":x.message,"reply":x.reply,"status":x.status,"created_at":iso(x.created_at)} for x in rows]})
+
+@app.post("/api/support/messages")
+@limiter.limit("12 per hour")
+def create_support_message():
+    data=request.get_json(silent=True) or {}
+    message=str(data.get("message","")).strip()
+    email=(g.user.email if g.user else str(data.get("email","")).strip().lower())
+    if len(message)<2 or len(message)>1200:
+        return json_error("اكتب سؤالك من حرفين إلى 1200 حرف")
+    if email and not valid_email(email):
+        return json_error("البريد الإلكتروني غير صحيح")
+    answer=support_auto_reply(message)
+    if answer:
+        return jsonify({"ok":True,"automated":True,"reply":answer})
+    support_key=session.get("support_key")
+    if not support_key:
+        support_key=secrets.token_urlsafe(24)
+        session["support_key"]=support_key
+    item=SupportMessage(user_id=g.user.id if g.user else None,session_key=support_key,email=email,message=message)
+    db.session.add(item)
+    db.session.commit()
+    return jsonify({"ok":True,"automated":False,"ticket_id":item.id,
+                    "reply":"وصل سؤالك لفريق الدعم برقم #"+str(item.id)+". اترك بريدك الإلكتروني إذا رغبت أن نرد عليك، وسنراجع الرسالة من لوحة الإدارة."}),201
+
+@app.get("/api/admin/support")
+@login_required
+@admin_required
+def admin_support_messages():
+    rows=SupportMessage.query.order_by(SupportMessage.created_at.desc()).limit(200).all()
+    return jsonify({"ok":True,"messages":[{"id":x.id,"email":x.email,"message":x.message,
+        "reply":x.reply,"status":x.status,"created_at":iso(x.created_at)} for x in rows]})
+
+@app.post("/api/admin/support/<int:message_id>/reply")
+@login_required
+@admin_required
+def admin_reply_support(message_id):
+    item=db.session.get(SupportMessage,message_id)
+    if not item: return json_error("رسالة الدعم غير موجودة",404)
+    reply=str((request.get_json(silent=True) or {}).get("reply","")).strip()
+    if not reply or len(reply)>2000: return json_error("اكتب رداً من حرف إلى 2000 حرف")
+    item.reply=reply
+    item.status="replied"
+    item.replied_at=utcnow()
+    audit("support_reply_sent",f"ticket:{item.id}")
+    db.session.commit()
+    return jsonify({"ok":True,"id":item.id,"status":item.status})
+
 @app.get("/api/admin/providers")
 @login_required
 @admin_required
@@ -2058,6 +2194,46 @@ def write_scan_runtime(market,status,started_at=None,finished_at=None,result=Non
     db.session.commit()
 
 
+
+
+def publish_daily_blog_article():
+    """Publish one curated trading-education article per Riyadh calendar day."""
+    with app.app_context():
+        day=utcnow().astimezone(timezone(timedelta(hours=3))).date()
+        day_key=day.isoformat()
+        marker=db.session.get(Setting,"autoblog:last_published_date")
+        if marker and marker.value==day_key:
+            return {"published":False,"reason":"already_published_today"}
+        article_data=stp_autoblog.build_article(day)
+        if Article.query.filter_by(slug=article_data["slug"]).first():
+            if marker is None:
+                db.session.add(Setting(key="autoblog:last_published_date",value=day_key))
+            else:
+                marker.value=day_key
+            db.session.commit()
+            return {"published":False,"reason":"article_already_exists"}
+        article=Article(**{k:v for k,v in article_data.items() if k in {
+            "kind","title","slug","summary","body","published","language","meta_title",
+            "meta_description","canonical_slug"}})
+        db.session.add(article)
+        published_at=utcnow().isoformat()
+        if marker is None:
+            db.session.add(Setting(key="autoblog:last_published_date",value=day_key))
+        else:
+            marker.value=day_key
+        stamp=db.session.get(Setting,"autoblog:last_published_at")
+        if stamp is None:
+            db.session.add(Setting(key="autoblog:last_published_at",value=published_at))
+        else:
+            stamp.value=published_at
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            return {"published":False,"reason":"concurrent_publish_already_won"}
+        app.logger.info("scheduled STP education article published: %s",article.slug)
+        return {"published":True,"slug":article.slug,"title":article.title}
+
 def scheduled_market_scan(market):
     # Persist each attempt so a stale page can distinguish a closed exchange,
     # an inactive scheduler, and a failed provider/scanner cycle.
@@ -2146,6 +2322,26 @@ if AUTO_SCAN_ENABLED:
         # Importing from a non-main thread (e.g. certain test runners) cannot
         # register process signal handlers; normal application startup is main-thread.
         app.logger.warning("could not register graceful scheduler SIGTERM handler")
+
+# The editorial scheduler is independent of market scanning: disabling market
+# scans must never disable the daily education blog.
+AUTO_BLOG_ENABLED=os.environ.get("ENABLE_AUTO_BLOG","true").strip().lower() in ("1","true","yes","on")
+blog_scheduler=None
+if AUTO_BLOG_ENABLED:
+    blog_scheduler=BackgroundScheduler(
+        timezone="UTC",
+        executors={"default":{"type":"threadpool","max_workers":1}},
+        job_defaults={"coalesce":True,"max_instances":1,"misfire_grace_time":3600},
+    )
+    blog_scheduler.add_job(
+        publish_daily_blog_article,"cron",hour=0,minute=7,id="stp-daily-blog",
+        max_instances=1,coalesce=True,misfire_grace_time=3600
+    )
+    blog_scheduler.start()
+    try:
+        publish_daily_blog_article()
+    except Exception:
+        app.logger.exception("initial scheduled blog publication failed")
 
 if __name__=="__main__":
     app.run(host="0.0.0.0",port=int(os.environ.get("PORT","8080")))

@@ -1,7 +1,7 @@
 name: Platform CI
 on:
   push:
-    branches: [main, "rebuild/**", "upgrade-runtime-**", "ai-market-analyst-v1", "site-autopilot-v1"]
+    branches: [main, "rebuild/**", "upgrade-runtime-**", "ai-market-analyst-v1", "site-autopilot-v1", "feat/subscriptions-binance-blog-support"]
   pull_request:
     branches: [main]
 jobs:
@@ -25,6 +25,7 @@ jobs:
           node --check intelligence.js
           node --check ai-analyst.js
           node --check autopilot.js
+          node --check support.js
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -36,23 +37,25 @@ jobs:
           node --version
           python -m pip freeze
       - name: Compile backend
-        run: python -m compileall -q app.py market_adapters.py as_ai_analyst_strategy.py ai_market_analyst.py site_autopilot.py stp_entry.py
+        run: python -m compileall -q app.py market_adapters.py as_ai_analyst_strategy.py ai_market_analyst.py site_autopilot.py stp_entry.py stp_autoblog.py
       - name: Run backend regression tests
         env:
           SECRET_KEY: ci-test-secret-key-not-for-production
           COOKIE_SECURE: "false"
           ENABLE_AUTO_SCAN: "false"
+          ENABLE_AUTO_BLOG: "false"
           DATABASE_URL: sqlite:///ci-market-tests.db
         run: |
           python -m unittest discover -s tests -v
           python - <<'PY'
-          from app import app, scheduler
+          from app import app, scheduler, blog_scheduler, publish_daily_blog_article, db, User, SupportMessage, Article, Setting
           from stp_entry import app as entry_app
           from as_ai_analyst_strategy import diagnostic_self_test as as_ai_analyst_diagnostic_self_test
           assert as_ai_analyst_diagnostic_self_test()["ok"], as_ai_analyst_diagnostic_self_test()
-          assert scheduler is None, "ENABLE_AUTO_SCAN=false must disable background jobs in CI"
+          assert scheduler is None, "ENABLE_AUTO_SCAN=false must disable market jobs in CI"
+          assert blog_scheduler is None, "ENABLE_AUTO_BLOG=false must disable editorial jobs in CI"
           client = app.test_client()
-          for path in ("/health", "/ready", "/api/bootstrap", "/api/trades", "/api/strategy/status", "/api/strategy-status", "/", "/plans", "/journal", "/blog", "/news", "/login", "/register", "/account", "/admin", "/market/spot", "/market/futures", "/market/alpha", "/market/us-stocks", "/market/us-contracts", "/market/saudi", "/market/forex", "/styles.css", "/pro-theme.css", "/compat.css", "/platform.js", "/intelligence", "/intelligence.js", "/intelligence.css", "/ai-analyst", "/ai-analyst.js", "/ai-analyst.css", "/api/ai-analyst/status", "/api/autopilot/theme.css"):
+          for path in ("/health", "/ready", "/api/bootstrap", "/api/trades", "/api/strategy/status", "/api/strategy-status", "/", "/plans", "/journal", "/blog", "/news", "/login", "/register", "/account", "/admin", "/market/spot", "/market/futures", "/market/alpha", "/market/us-stocks", "/market/us-contracts", "/market/saudi", "/market/forex", "/styles.css", "/pro-theme.css", "/compat.css", "/platform.js", "/support.js", "/support.css", "/intelligence", "/intelligence.js", "/intelligence.css", "/ai-analyst", "/ai-analyst.js", "/ai-analyst.css", "/api/ai-analyst/status", "/api/autopilot/theme.css"):
             response = client.get(path)
             assert response.status_code in (200, 503), (path, response.status_code, response.data[:300])
           assert client.get("/health").get_json()["ok"] is True
@@ -62,6 +65,45 @@ jobs:
           assert client.get("/autopilot.js").status_code == 401
           assert client.get("/autopilot.css").status_code == 401
           assert client.get("/api/bootstrap").status_code == 200
+          plan_data = client.get("/api/plans").get_json()
+          assert [x["months"] for x in plan_data["plans"]] == [1, 2, 3, 6, 12]
+          assert plan_data["payment_methods"]["binance_uid"]["label"].startswith("Binance Pay")
+          assert client.get("/support.js").status_code == 200
+          assert client.get("/support.css").status_code == 200
+          boot_data = client.get("/api/bootstrap").get_json()
+          csrf = boot_data["csrf"]
+          faq = client.post("/api/support/messages", json={"message":"كيف أشترك في المنصة؟"}, headers={"X-CSRF-Token":csrf})
+          assert faq.status_code == 200 and faq.get_json()["automated"] is True
+          ticket = client.post("/api/support/messages", json={"message":"أحتاج مساعدة بخصوص مشكلة خاصة في حسابي","email":"visitor@example.com"}, headers={"X-CSRF-Token":csrf})
+          assert ticket.status_code == 201 and ticket.get_json()["ticket_id"]
+          from werkzeug.security import generate_password_hash
+          with app.app_context():
+            db.session.add(User(email="stp-ci-admin@example.com", password_hash=generate_password_hash("ci-admin-password-123"), role="admin"))
+            db.session.add(User(email="stp-ci-customer@example.com", password_hash=generate_password_hash("ci-user-password-123"), role="user"))
+            db.session.commit()
+          admin_client = app.test_client()
+          admin_csrf = admin_client.get("/api/bootstrap").get_json()["csrf"]
+          login_response = admin_client.post("/api/auth/login", json={"email":"stp-ci-admin@example.com","password":"ci-admin-password-123"}, headers={"X-CSRF-Token":admin_csrf})
+          assert login_response.status_code == 200, login_response.get_json()
+          admin_csrf = login_response.get_json()["csrf"]
+          grant_response = admin_client.post("/api/admin/users/subscription-by-email", json={"email":"stp-ci-customer@example.com","months":3}, headers={"X-CSRF-Token":admin_csrf})
+          assert grant_response.status_code == 200 and grant_response.get_json()["user"]["plan"] == "three_months", grant_response.get_json()
+          inbox = admin_client.get("/api/admin/support").get_json()["messages"]
+          support_ticket = next(x for x in inbox if x["id"] == ticket.get_json()["ticket_id"])
+          reply_response = admin_client.post("/api/admin/support/"+str(support_ticket["id"])+"/reply", json={"reply":"تم استلام طلبك، ونساعدك الآن."}, headers={"X-CSRF-Token":admin_csrf})
+          assert reply_response.status_code == 200, reply_response.get_json()
+          history = client.get("/api/support/messages").get_json()["messages"]
+          assert any(x["reply"] == "تم استلام طلبك، ونساعدك الآن." for x in history)
+          first_article = publish_daily_blog_article()
+          second_article = publish_daily_blog_article()
+          assert first_article.get("published") is True or first_article.get("reason") in ("already_published_today", "article_already_exists")
+          assert second_article.get("reason") == "already_published_today"
+          with app.app_context():
+            assert Article.query.filter_by(kind="blog", published=True).count() >= 1
+            published_slug = Article.query.filter_by(kind="blog", published=True).order_by(Article.created_at.desc()).first().slug
+          article_page = client.get("/blog/"+published_slug)
+          assert article_page.status_code == 200 and b"<h2>" in article_page.data and b"/plans" in article_page.data and b"/support.js" in article_page.data
+          assert published_slug.encode() in client.get("/sitemap.xml").data
           assert client.get("/api/trades").status_code == 200
           strategy_status = client.get("/api/strategy/status").get_json()
           assert strategy_status["strategy_fingerprint"].startswith("AS-AI-ANALYST-QUANT-V1-"), strategy_status
