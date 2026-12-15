@@ -1,4 +1,4 @@
-import os, re, secrets, hashlib, hmac, time, json, math, shutil
+import os, re, secrets, hashlib, hmac, time, json, math, shutil, calendar
 from datetime import datetime, timedelta, timezone
 from functools import wraps, lru_cache
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -196,6 +196,13 @@ class DailyVisitor(db.Model):
 def utcnow(): return datetime.now(timezone.utc)
 def iso(dt): return dt.isoformat() if dt else None
 def aware(dt): return dt.replace(tzinfo=timezone.utc) if dt and dt.tzinfo is None else dt
+def add_calendar_months(dt, months):
+    dt=aware(dt)
+    month_index=dt.month-1+int(months)
+    year=dt.year+month_index//12
+    month=month_index%12+1
+    day=min(dt.day,calendar.monthrange(year,month)[1])
+    return dt.replace(year=year,month=month,day=day)
 def json_error(message, code=400): return jsonify({"ok":False,"error":message}),code
 def csrf_token():
     if "csrf" not in session: session["csrf"]=secrets.token_urlsafe(32)
@@ -633,7 +640,7 @@ def review_payment_submission(submission_id):
         plan=next((p for p in PAYMENT_PLANS if p["id"]==item.plan_id),None)
         if not plan: return json_error("الباقة غير موجودة",409)
         base=max(aware(user.subscription_until) or utcnow(),utcnow())
-        user.subscription_until=base+timedelta(days=int(plan["months"])*30)
+        user.subscription_until=add_calendar_months(base,int(plan["months"]))
         user.subscription_plan=item.plan_id
         item.status="approved"
         audit("payment_verified_subscription_granted",f"{user.email}:{item.amount_usd}USD:{item.method}")
@@ -1919,10 +1926,12 @@ def grant_subscription(user_id):
         audit("lifetime_subscription_granted",u.email)
         db.session.commit()
         return jsonify({"ok":True,"user":user_json(u)})
+    months_to_add=None
     if "months" in data:
         try: months=int(data.get("months",0))
         except (TypeError,ValueError): return json_error("مدة الاشتراك غير صحيحة")
         if months not in (1,2,3,6,12): return json_error("اختر مدة من شهر إلى سنة")
+        months_to_add=months
         days=months*30
         plan_id={1:"monthly",2:"two_months",3:"three_months",6:"six_months",12:"yearly"}[months]
     else:
@@ -1930,7 +1939,11 @@ def grant_subscription(user_id):
         except (TypeError,ValueError): return json_error("مدة الاشتراك غير صحيحة")
         if days<1 or days>3650: return json_error("مدة الاشتراك يجب أن تكون من يوم إلى 10 سنوات")
         plan_id=str(data.get("plan","pro"))[:40]
-    base=max(aware(u.subscription_until) or utcnow(),utcnow()); u.subscription_until=base+timedelta(days=days); u.subscription_plan=plan_id; audit("subscription_granted",f"{u.email}:{days}d"); db.session.commit()
+    base=max(aware(u.subscription_until) or utcnow(),utcnow())
+    u.subscription_until=add_calendar_months(base,months_to_add) if months_to_add else base+timedelta(days=days)
+    u.subscription_plan=plan_id
+    audit("subscription_granted",f"{u.email}:{days}d")
+    db.session.commit()
     return jsonify({"ok":True,"user":user_json(u)})
 
 @app.post("/api/admin/users/subscription-by-email")
@@ -1953,7 +1966,7 @@ def grant_subscription_by_email():
         if months not in (1,2,3,6,12): return json_error("اختر مدة من شهر إلى سنة")
         days=months*30
         base=max(aware(u.subscription_until) or utcnow(),utcnow())
-        u.subscription_until=base+timedelta(days=days)
+        u.subscription_until=add_calendar_months(base,months)
         u.subscription_plan={1:"monthly",2:"two_months",3:"three_months",6:"six_months",12:"yearly"}[months]
         audit("manual_subscription_granted",f"{u.email}:{days}d")
     db.session.commit()
@@ -2015,6 +2028,8 @@ def support_auto_reply(message):
         return "من زر دخول/حساب جديد أنشئ حساباً ببريدك وكلمة مرور لا تقل عن 12 خانة وتحتوي حروفاً وأرقاماً. إذا نسيت كلمة المرور تواصل مع الإدارة."
     if any(k in q for k in ("مدونة","مقال","blog","news","خبر")):
         return "المدونة تعرض مقالات تعليمية عن التداول وإدارة المخاطر، ويتم نشر مقال جديد تلقائياً كل يوم. يمكنك فتح قسم المدونة من القائمة."
+    if any(k in q for k in ("تواصل","الدعم","support","contact","مساعدة")):
+        return "أنت الآن في محادثة دعم STP. الأسئلة الشائعة أجيب عنها فوراً، وإذا أرسلت تفاصيل المشكلة تُسجل كتذكرة وتظهر للإدارة لترد عليك هنا."
     return None
 
 @app.get("/api/support/messages")
