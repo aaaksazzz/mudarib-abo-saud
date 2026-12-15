@@ -715,6 +715,9 @@ def system_status():
                     "database":"connected","time":iso(utcnow()),
                     "auto_scan_enabled":auto_scan_enabled,
                     "scheduler_running":bool(active_scheduler and active_scheduler.running),
+                    "autoblog_enabled":bool(AUTO_BLOG_ENABLED),
+                    "autoblog_scheduler_running":bool(blog_scheduler and blog_scheduler.running),
+                    "autoblog_last_published_at":(db.session.get(Setting,"autoblog:last_published_at").value if db.session.get(Setting,"autoblog:last_published_at") else None),
                     "scanner_runtime":runtime})
 
 @app.put("/api/admin/contact")
@@ -2271,15 +2274,7 @@ if AUTO_SCAN_ENABLED:
             misfire_grace_time=SCAN_MISFIRE_GRACE_SECONDS,
             next_run_time=utcnow()+timedelta(seconds=market_scan_initial_delay_seconds(index))
         )
-    scheduler.add_job(
-        publish_daily_blog_article,"cron",hour=0,minute=7,id="stp-daily-blog",
-        max_instances=1,coalesce=True,misfire_grace_time=3600
-    )
     scheduler.start()
-    try:
-        publish_daily_blog_article()
-    except Exception:
-        app.logger.exception("initial scheduled blog publication failed")
 
     # Gunicorn sends SIGTERM during deploy/restart. Stop accepting scheduled
     # scans and wait for an in-flight scan (including its nested analysis pool)
@@ -2303,6 +2298,26 @@ if AUTO_SCAN_ENABLED:
         # Importing from a non-main thread (e.g. certain test runners) cannot
         # register process signal handlers; normal application startup is main-thread.
         app.logger.warning("could not register graceful scheduler SIGTERM handler")
+
+# The editorial scheduler is independent of market scanning: disabling market
+# scans must never disable the daily education blog.
+AUTO_BLOG_ENABLED=os.environ.get("ENABLE_AUTO_BLOG","true").strip().lower() in ("1","true","yes","on")
+blog_scheduler=None
+if AUTO_BLOG_ENABLED:
+    blog_scheduler=BackgroundScheduler(
+        timezone="UTC",
+        executors={"default":{"type":"threadpool","max_workers":1}},
+        job_defaults={"coalesce":True,"max_instances":1,"misfire_grace_time":3600},
+    )
+    blog_scheduler.add_job(
+        publish_daily_blog_article,"cron",hour=0,minute=7,id="stp-daily-blog",
+        max_instances=1,coalesce=True,misfire_grace_time=3600
+    )
+    blog_scheduler.start()
+    try:
+        publish_daily_blog_article()
+    except Exception:
+        app.logger.exception("initial scheduled blog publication failed")
 
 if __name__=="__main__":
     app.run(host="0.0.0.0",port=int(os.environ.get("PORT","8080")))
