@@ -1982,6 +1982,66 @@ def delete_content(item_id):
     a=db.session.get(Article,item_id)
     if not a: return json_error("المحتوى غير موجود",404)
     db.session.delete(a); audit("content_deleted",item_id); db.session.commit(); return jsonify({"ok":True})
+
+
+def support_auto_reply(message):
+    q=(message or "").strip().lower()
+    if any(k in q for k in ("اشتراك","الباقات","الباقة","subscription","plan","plans","مدة")):
+        return "باقات STP: شهر 29$، شهرين 58$، 3 أشهر 87$، 6 أشهر 165.30$، وسنة 313.20$. سجّل الدخول ثم افتح الاشتراكات والدفع واختر الباقة."
+    if any(k in q for k in ("بايننس","باينانس","binance","تحويل","دفع","payment","pay","txid")):
+        return "الدفع عبر Binance Pay/UID متاح من صفحة الاشتراكات. انسخ UID الظاهر، حوّل المبلغ المحدد، ثم أرسل رقم العملية. التفعيل يتم بعد مراجعة الإدارة والتحقق من وصول المبلغ، وليس فور إرسال الطلب."
+    if any(k in q for k in ("تفعيل","ما فتح","ما يفتح","انتهاء","ينتهي","renew","expire")):
+        return "بعد اعتماد التحويل يُفعّل الاشتراك ويظهر تاريخ الانتهاء في حسابك. إذا دفعت ولم يتفعل، أرسل رقم العملية وبريد حسابك عبر هذه المحادثة."
+    if any(k in q for k in ("صفقة","الصفقات","إشارة","اشارة","دخول","وقف","هدف","tp","sl","trade","signal")):
+        return "افتح السوق المطلوب من القائمة، ثم راجع اتجاه السوق والإطار الزمني وسعر الدخول ووقف الخسارة والأهداف. الإشارات تعليمية/ورقية وليست تنفيذاً تلقائياً أو ضماناً للربح."
+    if any(k in q for k in ("حساب","تسجيل","دخول","كلمة المرور","login","register","password")):
+        return "من زر دخول/حساب جديد أنشئ حساباً ببريدك وكلمة مرور لا تقل عن 12 خانة وتحتوي حروفاً وأرقاماً. إذا نسيت كلمة المرور تواصل مع الإدارة."
+    if any(k in q for k in ("مدونة","مقال","blog","news","خبر")):
+        return "المدونة تعرض مقالات تعليمية عن التداول وإدارة المخاطر، ويتم نشر مقال جديد تلقائياً كل يوم. يمكنك فتح قسم المدونة من القائمة."
+    return None
+
+@app.post("/api/support/messages")
+@limiter.limit("12 per hour")
+def create_support_message():
+    data=request.get_json(silent=True) or {}
+    message=str(data.get("message","")).strip()
+    email=(g.user.email if g.user else str(data.get("email","")).strip().lower())
+    if len(message)<2 or len(message)>1200:
+        return json_error("اكتب سؤالك من حرفين إلى 1200 حرف")
+    if email and not valid_email(email):
+        return json_error("البريد الإلكتروني غير صحيح")
+    answer=support_auto_reply(message)
+    if answer:
+        return jsonify({"ok":True,"automated":True,"reply":answer})
+    item=SupportMessage(user_id=g.user.id if g.user else None,email=email,message=message)
+    db.session.add(item)
+    db.session.commit()
+    return jsonify({"ok":True,"automated":False,"ticket_id":item.id,
+                    "reply":"وصل سؤالك لفريق الدعم برقم #"+str(item.id)+". اترك بريدك الإلكتروني إذا رغبت أن نرد عليك، وسنراجع الرسالة من لوحة الإدارة."}),201
+
+@app.get("/api/admin/support")
+@login_required
+@admin_required
+def admin_support_messages():
+    rows=SupportMessage.query.order_by(SupportMessage.created_at.desc()).limit(200).all()
+    return jsonify({"ok":True,"messages":[{"id":x.id,"email":x.email,"message":x.message,
+        "reply":x.reply,"status":x.status,"created_at":iso(x.created_at)} for x in rows]})
+
+@app.post("/api/admin/support/<int:message_id>/reply")
+@login_required
+@admin_required
+def admin_reply_support(message_id):
+    item=db.session.get(SupportMessage,message_id)
+    if not item: return json_error("رسالة الدعم غير موجودة",404)
+    reply=str((request.get_json(silent=True) or {}).get("reply","")).strip()
+    if not reply or len(reply)>2000: return json_error("اكتب رداً من حرف إلى 2000 حرف")
+    item.reply=reply
+    item.status="replied"
+    item.replied_at=utcnow()
+    audit("support_reply_sent",f"ticket:{item.id}")
+    db.session.commit()
+    return jsonify({"ok":True,"id":item.id,"status":item.status})
+
 @app.get("/api/admin/providers")
 @login_required
 @admin_required
@@ -2080,6 +2140,46 @@ def write_scan_runtime(market,status,started_at=None,finished_at=None,result=Non
     db.session.commit()
 
 
+
+
+def publish_daily_blog_article():
+    """Publish one curated trading-education article per Riyadh calendar day."""
+    with app.app_context():
+        day=utcnow().astimezone(ZoneInfo("Asia/Riyadh")).date()
+        day_key=day.isoformat()
+        marker=db.session.get(Setting,"autoblog:last_published_date")
+        if marker and marker.value==day_key:
+            return {"published":False,"reason":"already_published_today"}
+        article_data=stp_autoblog.build_article(day)
+        if Article.query.filter_by(slug=article_data["slug"]).first():
+            if marker is None:
+                db.session.add(Setting(key="autoblog:last_published_date",value=day_key))
+            else:
+                marker.value=day_key
+            db.session.commit()
+            return {"published":False,"reason":"article_already_exists"}
+        article=Article(**{k:v for k,v in article_data.items() if k in {
+            "kind","title","slug","summary","body","published","language","meta_title",
+            "meta_description","canonical_slug"}})
+        db.session.add(article)
+        published_at=utcnow().isoformat()
+        if marker is None:
+            db.session.add(Setting(key="autoblog:last_published_date",value=day_key))
+        else:
+            marker.value=day_key
+        stamp=db.session.get(Setting,"autoblog:last_published_at")
+        if stamp is None:
+            db.session.add(Setting(key="autoblog:last_published_at",value=published_at))
+        else:
+            stamp.value=published_at
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            return {"published":False,"reason":"concurrent_publish_already_won"}
+        app.logger.info("scheduled STP education article published: %s",article.slug)
+        return {"published":True,"slug":article.slug,"title":article.title}
+
 def scheduled_market_scan(market):
     # Persist each attempt so a stale page can distinguish a closed exchange,
     # an inactive scheduler, and a failed provider/scanner cycle.
@@ -2144,7 +2244,15 @@ if AUTO_SCAN_ENABLED:
             misfire_grace_time=SCAN_MISFIRE_GRACE_SECONDS,
             next_run_time=utcnow()+timedelta(seconds=market_scan_initial_delay_seconds(index))
         )
+    scheduler.add_job(
+        publish_daily_blog_article,"cron",hour=0,minute=7,id="stp-daily-blog",
+        max_instances=1,coalesce=True,misfire_grace_time=3600
+    )
     scheduler.start()
+    try:
+        publish_daily_blog_article()
+    except Exception:
+        app.logger.exception("initial scheduled blog publication failed")
 
     # Gunicorn sends SIGTERM during deploy/restart. Stop accepting scheduled
     # scans and wait for an in-flight scan (including its nested analysis pool)
