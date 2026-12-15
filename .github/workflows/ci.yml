@@ -36,7 +36,7 @@ jobs:
           node --version
           python -m pip freeze
       - name: Compile backend
-        run: python -m compileall -q app.py market_adapters.py as_ai_analyst_strategy.py us_day_trader_strategy.py ai_market_analyst.py site_autopilot.py stp_entry.py
+        run: python -m compileall -q app.py market_adapters.py as_ai_analyst_strategy.py ai_market_analyst.py site_autopilot.py stp_entry.py
       - name: Run backend regression tests
         env:
           SECRET_KEY: ci-test-secret-key-not-for-production
