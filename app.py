@@ -165,6 +165,7 @@ class Article(db.Model):
 class SupportMessage(db.Model):
     id=db.Column(db.Integer, primary_key=True)
     user_id=db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True, index=True)
+    session_key=db.Column(db.String(64), nullable=True, index=True)
     email=db.Column(db.String(254), nullable=False, default="")
     message=db.Column(db.Text, nullable=False)
     reply=db.Column(db.Text, nullable=False, default="")
@@ -2000,6 +2001,15 @@ def support_auto_reply(message):
         return "المدونة تعرض مقالات تعليمية عن التداول وإدارة المخاطر، ويتم نشر مقال جديد تلقائياً كل يوم. يمكنك فتح قسم المدونة من القائمة."
     return None
 
+@app.get("/api/support/messages")
+def my_support_messages():
+    if g.user:
+        rows=SupportMessage.query.filter(or_(SupportMessage.user_id==g.user.id,SupportMessage.session_key==session.get("support_key",""))).order_by(SupportMessage.created_at.asc()).limit(50).all()
+    else:
+        key=session.get("support_key","")
+        rows=SupportMessage.query.filter_by(session_key=key).order_by(SupportMessage.created_at.asc()).limit(50).all() if key else []
+    return jsonify({"ok":True,"messages":[{"id":x.id,"message":x.message,"reply":x.reply,"status":x.status,"created_at":iso(x.created_at)} for x in rows]})
+
 @app.post("/api/support/messages")
 @limiter.limit("12 per hour")
 def create_support_message():
@@ -2013,7 +2023,11 @@ def create_support_message():
     answer=support_auto_reply(message)
     if answer:
         return jsonify({"ok":True,"automated":True,"reply":answer})
-    item=SupportMessage(user_id=g.user.id if g.user else None,email=email,message=message)
+    support_key=session.get("support_key")
+    if not support_key:
+        support_key=secrets.token_urlsafe(24)
+        session["support_key"]=support_key
+    item=SupportMessage(user_id=g.user.id if g.user else None,session_key=support_key,email=email,message=message)
     db.session.add(item)
     db.session.commit()
     return jsonify({"ok":True,"automated":False,"ticket_id":item.id,
