@@ -10,6 +10,8 @@ import math
 
 STRATEGY_FINGERPRINT = "AS-AI-ANALYST-QUANT-V1-20261215"
 STRATEGY_NAME = "AS AI ANALYST QUANT ENGINE"
+# Number of defined evidence dimensions used by the technical quality score.
+STRATEGY_TOTAL = 8
 TIMEFRAMES = ("15m", "1h", "4h", "1d", "1w", "1M")
 MARKETS = ("spot", "futures", "alpha", "us-stocks", "us-contracts", "saudi", "forex")
 INTERVAL_MS = {
