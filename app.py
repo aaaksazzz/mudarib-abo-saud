@@ -9,6 +9,8 @@ import xml.etree.ElementTree as ET
 import html
 import market_adapters
 import as_ai_analyst_strategy
+# Backward-compatible module alias for legacy integrations and regression tests.
+breakout_50_strategy = as_ai_analyst_strategy
 import stp_autoblog
 from flask import Flask, request, jsonify, send_from_directory, session, g
 from flask_sqlalchemy import SQLAlchemy
@@ -2150,8 +2152,7 @@ with app.app_context():
     # Retire open records from every previous strategy immediately on upgrade.
     Trade.query.filter(
         Trade.status.in_(OPEN_TRADE_STATUSES),
-        Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%"),
-        Trade.reason.not_like(US_DAY_TRADER_REASON_PREFIX+"%")
+        Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%")
     ).update({"status":"superseded"}, synchronize_session=False)
     db.session.commit()
     provision_admin_from_env()
