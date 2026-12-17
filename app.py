@@ -133,6 +133,7 @@ class Trade(db.Model):
     expires_at=db.Column(db.DateTime, nullable=False)
     result_pct=db.Column(db.Float)
     change_15m_pct=db.Column(db.Float)
+    quote_volume=db.Column(db.Float,nullable=False,default=0)
 
 def trade_json(trade):
     """Stable public journal shape for historical paper-trade records."""
@@ -140,6 +141,9 @@ def trade_json(trade):
         "id":trade.id,"market":trade.market,"symbol":trade.symbol,"side":trade.side,
         "entry":trade.entry,"stop":trade.stop,"tp1":trade.tp1,"tp2":trade.tp2,
         "tp3":trade.tp3,"score":trade.score,"timeframe":trade.timeframe,
+        "quote_volume":trade.quote_volume or 0,
+        "signal_strength":"STRONG_BUY" if (trade.score or 0)>=85 else "BUY",
+        "signal_label":"شراء قوي" if (trade.score or 0)>=85 else "شراء",
         "reward_risk":(round(abs(trade.tp3-trade.entry)/abs(trade.entry-trade.stop),2) if abs(trade.entry-trade.stop)>0 else None),
         "reason":"إعداد فني مؤكد",
         "analysis_summary":("اتجاه صاعد وزخم متوافق مع تأكيد سعري ووقف أسفل القاع الهيكلي." if trade.side=="BUY" else "اتجاه هابط وزخم متوافق مع تأكيد سعري ووقف أعلى القمة الهيكلية."),
@@ -956,7 +960,7 @@ def as_ai_analyst_strategy_status():
         Trade.market==market,Trade.status.in_(OPEN_TRADE_STATUSES),
         Trade.timeframe.in_(TIMEFRAMES),Trade.expires_at>now,
         Trade.reason.like(strategy_reason_prefix(market)+"%")
-    ).order_by(Trade.score.desc()).limit(18).all()
+    ).order_by(Trade.quote_volume.desc(),Trade.score.desc()).limit(18).all()
     return jsonify({"ok":True,"market":market,"engine":strategy_engine_name(market),
                     "fingerprint":engine.STRATEGY_FINGERPRINT,
                     "signals":[trade_json(x) for x in active],
@@ -1344,7 +1348,7 @@ def _run_market_scan_unlocked(market,force=False):
                     meta={}
                 active=Trade.query.filter(Trade.market==market,Trade.status.in_(OPEN_TRADE_STATUSES),Trade.timeframe.in_(TIMEFRAMES),Trade.expires_at>now,Trade.reason.like(strategy_reason_prefix(market)+"%")).all()
                 active=[trade for trade in active if trade_passes_frame_risk(trade)]
-                active.sort(key=lambda trade:trade.score,reverse=True)
+                active.sort(key=lambda trade:(trade.quote_volume or 0,trade.score or 0),reverse=True)
                 active=active[:18]
                 return {"ok":True,"market":market,"signals":[trade_json(x) for x in active],"updated_at":scan_row.value,"cached":True,**meta}
         except (ValueError,TypeError):
@@ -1595,7 +1599,7 @@ def _run_market_scan_unlocked(market,force=False):
         active_query.update({"status":"superseded"},synchronize_session=False)
     for signal in new_signals:
         frame=signal["timeframe"]
-        db.session.add(Trade(market=market,symbol=signal["symbol"],side=signal["side"],entry=signal["entry"],stop=signal["stop"],tp1=signal["tp1"],tp2=signal["tp2"],tp3=signal["tp3"],score=signal["score"],change_15m_pct=signal["change_pct"],timeframe=frame,reason=signal["reason"],expires_at=now+timedelta(hours=24)))
+        db.session.add(Trade(market=market,symbol=signal["symbol"],side=signal["side"],entry=signal["entry"],stop=signal["stop"],tp1=signal["tp1"],tp2=signal["tp2"],tp3=signal["tp3"],score=signal["score"],change_15m_pct=signal["change_pct"],quote_volume=float(signal.get("quote_volume") or 0),timeframe=frame,reason=signal["reason"],expires_at=now+timedelta(hours=24)))
     if not scan_row:
         scan_row=Setting(key=scan_key,value=iso(now)); db.session.add(scan_row)
     else:
@@ -2142,6 +2146,9 @@ with app.app_context():
     if "change_15m_pct" not in trade_columns:
         with db.engine.begin() as connection:
             connection.execute(text(f"ALTER TABLE {Trade.__tablename__} ADD COLUMN change_15m_pct FLOAT"))
+    if "quote_volume" not in trade_columns:
+        with db.engine.begin() as connection:
+            connection.execute(text(f"ALTER TABLE {Trade.__tablename__} ADD COLUMN quote_volume FLOAT NOT NULL DEFAULT 0"))
     article_columns={column["name"] for column in inspect(db.engine).get_columns(Article.__tablename__)}
     article_migrations={"language":"VARCHAR(8) NOT NULL DEFAULT 'ar'","meta_title":"VARCHAR(70) NOT NULL DEFAULT ''",
                         "meta_description":"VARCHAR(170) NOT NULL DEFAULT ''","canonical_slug":"VARCHAR(240) NOT NULL DEFAULT ''"}
@@ -2152,7 +2159,7 @@ with app.app_context():
     # Retire open records from every previous strategy immediately on upgrade.
     Trade.query.filter(
         Trade.status.in_(OPEN_TRADE_STATUSES),
-        Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%")
+        or_(Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%"),Trade.side!="BUY")
     ).update({"status":"superseded"}, synchronize_session=False)
     db.session.commit()
     provision_admin_from_env()
