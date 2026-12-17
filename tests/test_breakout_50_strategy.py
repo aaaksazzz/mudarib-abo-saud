@@ -66,7 +66,7 @@ class ASAIAnalystStrategyTests(unittest.TestCase):
     def test_engine_self_test(self):
         result = strategy.diagnostic_self_test()
         self.assertTrue(result["ok"], result)
-        self.assertEqual(result["strategy_mode"], "TREND_PULLBACK_BREAKOUT")
+        self.assertEqual(result["strategy_mode"], "BUY_ONLY_TREND_PULLBACK_BREAKOUT")
 
 
 if __name__ == "__main__":
