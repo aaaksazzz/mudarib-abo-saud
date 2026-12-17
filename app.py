@@ -2031,7 +2031,7 @@ def delete_content(item_id):
 
 def support_auto_reply(message):
     q=(message or "").strip().lower()
-    if any(k in q for k in ("اشتراك","الباقات","الباقة","subscription","plan","plans","مدة")):
+    if any(k in q for k in ("اشتراك","اشترك","الاشتراك","الباقات","الباقة","subscription","plan","plans","مدة")):
         return "باقات STP: شهر 29$، شهرين 58$، 3 أشهر 87$، 6 أشهر 165.30$، وسنة 313.20$. سجّل الدخول ثم افتح الاشتراكات والدفع واختر الباقة."
     if any(k in q for k in ("بايننس","باينانس","binance","تحويل","دفع","payment","pay","txid")):
         return "الدفع عبر Binance Pay/UID متاح من صفحة الاشتراكات. انسخ UID الظاهر، حوّل المبلغ المحدد، ثم أرسل رقم العملية. التفعيل يتم بعد مراجعة الإدارة والتحقق من وصول المبلغ، وليس فور إرسال الطلب."
