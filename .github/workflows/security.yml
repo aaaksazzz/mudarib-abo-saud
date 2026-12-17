@@ -1,0 +1,50 @@
+name: Security checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "23 3 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  python-security:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install application and security scanners
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pip-audit bandit
+      - name: Audit pinned Python dependencies
+        run: pip-audit -r requirements.txt
+      - name: Scan Python source for common security issues
+        run: bandit -r . -x tests,.git -ll
+      - name: Compile Python source
+        run: python -m compileall -q .
+
+  browser-security:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Validate browser JavaScript syntax
+        run: |
+          node --check platform.js
+          node --check intelligence.js
+          node --check ai-analyst.js
+          node --check autopilot.js
