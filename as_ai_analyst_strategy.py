@@ -10,6 +10,7 @@ import math
 
 STRATEGY_FINGERPRINT = "AS-AI-ANALYST-LONG-ONLY-V2-20261217"
 STRATEGY_NAME = "AS AI ANALYST QUANT ENGINE"
+STRATEGY_TOTAL = 8
 TIMEFRAMES = ("15m", "1h", "4h", "1d", "1w", "1M")
 MARKETS = ("spot", "futures", "alpha", "us-stocks", "us-contracts", "saudi", "forex")
 INTERVAL_MS = {
