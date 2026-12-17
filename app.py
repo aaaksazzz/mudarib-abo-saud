@@ -925,7 +925,7 @@ def strategy_engine_name(market):
 @app.get("/api/strategy-status")
 def strategy_status_summary():
     active_current=Trade.query.filter(
-        Trade.status.in_(OPEN_TRADE_STATUSES),Trade.expires_at>utcnow(),
+        Trade.status.in_(OPEN_TRADE_STATUSES),Trade.expires_at>utcnow(),Trade.side=="BUY",
         Trade.reason.like(ACTIVE_STRATEGY_REASON_PREFIX+"%")
     ).count()
     active_legacy=Trade.query.filter(
