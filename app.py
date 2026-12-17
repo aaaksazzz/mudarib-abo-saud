@@ -9,6 +9,8 @@ import xml.etree.ElementTree as ET
 import html
 import market_adapters
 import as_ai_analyst_strategy
+# Backward-compatible alias for older tests/integrations; all markets use AS AI Analyst.
+breakout_50_strategy=as_ai_analyst_strategy
 import stp_autoblog
 from flask import Flask, request, jsonify, send_from_directory, session, g
 from flask_sqlalchemy import SQLAlchemy
@@ -131,6 +133,7 @@ class Trade(db.Model):
     expires_at=db.Column(db.DateTime, nullable=False)
     result_pct=db.Column(db.Float)
     change_15m_pct=db.Column(db.Float)
+    quote_volume=db.Column(db.Float,nullable=False,default=0)
 
 def trade_json(trade):
     """Stable public journal shape for historical paper-trade records."""
@@ -138,6 +141,9 @@ def trade_json(trade):
         "id":trade.id,"market":trade.market,"symbol":trade.symbol,"side":trade.side,
         "entry":trade.entry,"stop":trade.stop,"tp1":trade.tp1,"tp2":trade.tp2,
         "tp3":trade.tp3,"score":trade.score,"timeframe":trade.timeframe,
+        "quote_volume":trade.quote_volume or 0,
+        "signal_strength":"STRONG_BUY" if (trade.score or 0)>=85 else "BUY",
+        "signal_label":"شراء قوي" if (trade.score or 0)>=85 else "شراء",
         "reward_risk":(round(abs(trade.tp3-trade.entry)/abs(trade.entry-trade.stop),2) if abs(trade.entry-trade.stop)>0 else None),
         "reason":"إعداد فني مؤكد",
         "analysis_summary":("اتجاه صاعد وزخم متوافق مع تأكيد سعري ووقف أسفل القاع الهيكلي." if trade.side=="BUY" else "اتجاه هابط وزخم متوافق مع تأكيد سعري ووقف أعلى القمة الهيكلية."),
@@ -904,7 +910,7 @@ def klines(market,symbol,interval,limit=120):
 TIMEFRAMES=as_ai_analyst_strategy.TIMEFRAMES
 
 STRATEGY_FINGERPRINT=as_ai_analyst_strategy.STRATEGY_FINGERPRINT
-AS_AI_ANALYST_REASON_PREFIX="AS AI ANALYST:"
+AS_AI_ANALYST_REASON_PREFIX="AS AI ANALYST LONG ONLY:"
 ACTIVE_STRATEGY_REASON_PREFIX=AS_AI_ANALYST_REASON_PREFIX
 
 def strategy_reason_prefix(market):
@@ -919,12 +925,12 @@ def strategy_engine_name(market):
 @app.get("/api/strategy-status")
 def strategy_status_summary():
     active_current=Trade.query.filter(
-        Trade.status.in_(OPEN_TRADE_STATUSES),Trade.expires_at>utcnow(),
+        Trade.status.in_(OPEN_TRADE_STATUSES),Trade.expires_at>utcnow(),Trade.side=="BUY",
         Trade.reason.like(ACTIVE_STRATEGY_REASON_PREFIX+"%")
     ).count()
     active_legacy=Trade.query.filter(
         Trade.status.in_(OPEN_TRADE_STATUSES),Trade.expires_at>utcnow(),
-        Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%")
+        or_(Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%"),Trade.side!="BUY")
     ).count()
     primary=as_ai_analyst_strategy.diagnostic_self_test()
     active_scheduler=globals().get("scheduler")
@@ -954,7 +960,7 @@ def as_ai_analyst_strategy_status():
         Trade.market==market,Trade.status.in_(OPEN_TRADE_STATUSES),
         Trade.timeframe.in_(TIMEFRAMES),Trade.expires_at>now,
         Trade.reason.like(strategy_reason_prefix(market)+"%")
-    ).order_by(Trade.score.desc()).limit(18).all()
+    ).order_by(Trade.quote_volume.desc(),Trade.score.desc()).limit(18).all()
     return jsonify({"ok":True,"market":market,"engine":strategy_engine_name(market),
                     "fingerprint":engine.STRATEGY_FINGERPRINT,
                     "signals":[trade_json(x) for x in active],
@@ -1244,9 +1250,9 @@ def update_trade_outcomes(market,tickers):
 
 def select_scan_candidates(universe,offset=0,batch_size=80):
     """Rotate through the full eligible universe without changing signal rules."""
-    # Prioritise fast-moving assets first (largest absolute 24h move), then liquidity.
-    # Cursor rotation continues into slower assets on subsequent 15m scan cycles.
-    ranked=sorted(universe,key=lambda x:(abs(float(x.get("change_pct") or 0)),float(x.get("quote_volume") or 0)),reverse=True)
+    # Rank the scan universe strictly by latest reported daily traded notional.
+    # Keep cursor rotation so lower-volume eligible symbols are still scanned.
+    ranked=sorted(universe,key=lambda x:float(x.get("quote_volume") or 0),reverse=True)
     if not ranked:
         return [],0,0
     start=int(offset or 0)%len(ranked)
@@ -1342,7 +1348,7 @@ def _run_market_scan_unlocked(market,force=False):
                     meta={}
                 active=Trade.query.filter(Trade.market==market,Trade.status.in_(OPEN_TRADE_STATUSES),Trade.timeframe.in_(TIMEFRAMES),Trade.expires_at>now,Trade.reason.like(strategy_reason_prefix(market)+"%")).all()
                 active=[trade for trade in active if trade_passes_frame_risk(trade)]
-                active.sort(key=lambda trade:trade.score,reverse=True)
+                active.sort(key=lambda trade:(trade.quote_volume or 0,trade.score or 0),reverse=True)
                 active=active[:18]
                 return {"ok":True,"market":market,"signals":[trade_json(x) for x in active],"updated_at":scan_row.value,"cached":True,**meta}
         except (ValueError,TypeError):
@@ -1558,7 +1564,7 @@ def _run_market_scan_unlocked(market,force=False):
     for frame in frames_to_scan:
         frame_signals=sorted(
             (x for x in found if x["timeframe"]==frame),
-            key=lambda x:(x["score"],x.get("quote_volume",0)),
+            key=lambda x:float(x.get("quote_volume") or 0),
             reverse=True,
         )
         for signal in frame_signals[:3]:
@@ -1593,7 +1599,7 @@ def _run_market_scan_unlocked(market,force=False):
         active_query.update({"status":"superseded"},synchronize_session=False)
     for signal in new_signals:
         frame=signal["timeframe"]
-        db.session.add(Trade(market=market,symbol=signal["symbol"],side=signal["side"],entry=signal["entry"],stop=signal["stop"],tp1=signal["tp1"],tp2=signal["tp2"],tp3=signal["tp3"],score=signal["score"],change_15m_pct=signal["change_pct"],timeframe=frame,reason=signal["reason"],expires_at=now+timedelta(hours=24)))
+        db.session.add(Trade(market=market,symbol=signal["symbol"],side=signal["side"],entry=signal["entry"],stop=signal["stop"],tp1=signal["tp1"],tp2=signal["tp2"],tp3=signal["tp3"],score=signal["score"],change_15m_pct=signal["change_pct"],quote_volume=float(signal.get("quote_volume") or 0),timeframe=frame,reason=signal["reason"],expires_at=now+timedelta(hours=24)))
     if not scan_row:
         scan_row=Setting(key=scan_key,value=iso(now)); db.session.add(scan_row)
     else:
@@ -2025,7 +2031,7 @@ def delete_content(item_id):
 
 def support_auto_reply(message):
     q=(message or "").strip().lower()
-    if any(k in q for k in ("اشتراك","الباقات","الباقة","subscription","plan","plans","مدة")):
+    if any(k in q for k in ("اشتراك","اشترك","أشترك","الاشتراك","الباقات","الباقة","subscription","plan","plans","مدة")):
         return "باقات STP: شهر 29$، شهرين 58$، 3 أشهر 87$، 6 أشهر 165.30$، وسنة 313.20$. سجّل الدخول ثم افتح الاشتراكات والدفع واختر الباقة."
     if any(k in q for k in ("بايننس","باينانس","binance","تحويل","دفع","payment","pay","txid")):
         return "الدفع عبر Binance Pay/UID متاح من صفحة الاشتراكات. انسخ UID الظاهر، حوّل المبلغ المحدد، ثم أرسل رقم العملية. التفعيل يتم بعد مراجعة الإدارة والتحقق من وصول المبلغ، وليس فور إرسال الطلب."
@@ -2033,11 +2039,11 @@ def support_auto_reply(message):
         return "بعد اعتماد التحويل يُفعّل الاشتراك ويظهر تاريخ الانتهاء في حسابك. إذا دفعت ولم يتفعل، أرسل رقم العملية وبريد حسابك عبر هذه المحادثة."
     if any(k in q for k in ("صفقة","الصفقات","إشارة","اشارة","دخول","وقف","هدف","tp","sl","trade","signal")):
         return "افتح السوق المطلوب من القائمة، ثم راجع اتجاه السوق والإطار الزمني وسعر الدخول ووقف الخسارة والأهداف. الإشارات تعليمية/ورقية وليست تنفيذاً تلقائياً أو ضماناً للربح."
-    if any(k in q for k in ("حساب","تسجيل","دخول","كلمة المرور","login","register","password")):
+    if any(k in q for k in ("إنشاء حساب","حساب جديد","تسجيل الدخول","تسجيل","دخول","كلمة المرور","login","register","password")):
         return "من زر دخول/حساب جديد أنشئ حساباً ببريدك وكلمة مرور لا تقل عن 12 خانة وتحتوي حروفاً وأرقاماً. إذا نسيت كلمة المرور تواصل مع الإدارة."
     if any(k in q for k in ("مدونة","مقال","blog","news","خبر")):
         return "المدونة تعرض مقالات تعليمية عن التداول وإدارة المخاطر، ويتم نشر مقال جديد تلقائياً كل يوم. يمكنك فتح قسم المدونة من القائمة."
-    if any(k in q for k in ("تواصل","الدعم","support","contact","مساعدة")):
+    if any(k in q for k in ("تواصل","الدعم","support","contact")):
         return "أنت الآن في محادثة دعم STP. الأسئلة الشائعة أجيب عنها فوراً، وإذا أرسلت تفاصيل المشكلة تُسجل كتذكرة وتظهر للإدارة لترد عليك هنا."
     return None
 
@@ -2140,6 +2146,9 @@ with app.app_context():
     if "change_15m_pct" not in trade_columns:
         with db.engine.begin() as connection:
             connection.execute(text(f"ALTER TABLE {Trade.__tablename__} ADD COLUMN change_15m_pct FLOAT"))
+    if "quote_volume" not in trade_columns:
+        with db.engine.begin() as connection:
+            connection.execute(text(f"ALTER TABLE {Trade.__tablename__} ADD COLUMN quote_volume FLOAT NOT NULL DEFAULT 0"))
     article_columns={column["name"] for column in inspect(db.engine).get_columns(Article.__tablename__)}
     article_migrations={"language":"VARCHAR(8) NOT NULL DEFAULT 'ar'","meta_title":"VARCHAR(70) NOT NULL DEFAULT ''",
                         "meta_description":"VARCHAR(170) NOT NULL DEFAULT ''","canonical_slug":"VARCHAR(240) NOT NULL DEFAULT ''"}
@@ -2150,8 +2159,7 @@ with app.app_context():
     # Retire open records from every previous strategy immediately on upgrade.
     Trade.query.filter(
         Trade.status.in_(OPEN_TRADE_STATUSES),
-        Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%"),
-        Trade.reason.not_like(US_DAY_TRADER_REASON_PREFIX+"%")
+        or_(Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%"),Trade.side!="BUY")
     ).update({"status":"superseded"}, synchronize_session=False)
     db.session.commit()
     provision_admin_from_env()

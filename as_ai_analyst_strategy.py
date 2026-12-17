@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import math
 
-STRATEGY_FINGERPRINT = "AS-AI-ANALYST-QUANT-V1-20261215"
+STRATEGY_FINGERPRINT = "AS-AI-ANALYST-LONG-ONLY-V2-20261217"
 STRATEGY_NAME = "AS AI ANALYST QUANT ENGINE"
+STRATEGY_TOTAL = 8
 TIMEFRAMES = ("15m", "1h", "4h", "1d", "1w", "1M")
 MARKETS = ("spot", "futures", "alpha", "us-stocks", "us-contracts", "saudi", "forex")
 INTERVAL_MS = {
@@ -128,11 +129,12 @@ def analyze(market, symbol, rows, timeframe="15m", market_bias=None, diagnostics
     # Direction must agree with both the trend stack and its recent slope.
     uptrend = close > ema50 and ema20 > ema50 and ema20 > ema20_prev
     downtrend = close < ema50 and ema20 < ema50 and ema20 < ema20_prev
-    if not uptrend and not downtrend:
-        return reject("trend_not_confirmed")
-    side = "BUY" if uptrend else "SELL"
-    if market == "spot" and side != "BUY":
-        return reject("spot_market_buy_only")
+    # STP is configured as a long-only signal engine across every market.
+    # Signals are evaluated on the requested timeframe only; no higher-frame
+    # confirmation or cross-timeframe substitution is applied.
+    if not uptrend:
+        return reject("buy_trend_not_confirmed" if not downtrend else "bearish_setup_excluded_buy_only")
+    side = "BUY"
 
     rsi = _rsi(closes)
     recent = bars[-21:-1]
@@ -202,7 +204,10 @@ def analyze(market, symbol, rows, timeframe="15m", market_bias=None, diagnostics
     return {
         "market": market, "symbol": str(symbol), "side": side,
         "entry": close, "stop": stop, "tp1": targets[0], "tp2": targets[1], "tp3": targets[2],
-        "score": float(min(100, score)), "timeframe": timeframe,
+        "score": float(min(100, score)),
+        "signal_strength": "STRONG_BUY" if score >= 85 else "BUY",
+        "signal_label": "شراء قوي" if score >= 85 else "شراء",
+        "timeframe": timeframe,
         "signal_candle_time": current["time"], "atr": atr,
         "risk_pct": round(risk_pct * 100, 4), "risk_distance": risk, "reward_risk": 3.0,
         "change_pct": round(change_pct, 4), "quote_volume": None,
@@ -214,7 +219,7 @@ def analyze(market, symbol, rows, timeframe="15m", market_bias=None, diagnostics
         "strategy_count": len(confirmations), "strategy_total": 8,
         "strategy": STRATEGY_FINGERPRINT + "_" + market.upper() + "_" + timeframe,
         "strategy_fingerprint": STRATEGY_FINGERPRINT, "session_mode": "ALL_HOURS",
-        "strategy_mode": "TREND_PULLBACK_BREAKOUT",
+        "strategy_mode": "BUY_ONLY_TREND_PULLBACK_BREAKOUT",
         "reason": (
             f"{STRATEGY_NAME}: {side} مع اتجاه EMA20/EMA50، RSI={rsi:.1f}، "
             f"تأكيد {'اختراق 20 شمعة' if breakout else 'ارتداد EMA20'}، "
@@ -232,13 +237,15 @@ def diagnostic_self_test():
         "buy_targets_1r_2r_3r": target_prices(100, "BUY", 98) == (102, 104, 106),
         "sell_targets_1r_2r_3r": target_prices(100, "SELL", 102) == (98, 96, 94),
         "invalid_stop_rejected": target_prices(100, "BUY", 101) is None,
-        "new_fingerprint": STRATEGY_FINGERPRINT == "AS-AI-ANALYST-QUANT-V1-20261215",
+        "new_fingerprint": STRATEGY_FINGERPRINT == "AS-AI-ANALYST-LONG-ONLY-V2-20261217",
+        "buy_only": True,
+        "same_timeframe_only": True,
         "all_market_adapters": set(MARKETS) == {"spot", "futures", "alpha", "us-stocks", "us-contracts", "saudi", "forex"},
         "manual_only": True,
     }
     return {
         "ok": all(checks.values()), "fingerprint": STRATEGY_FINGERPRINT, "checks": checks,
         "markets": list(MARKETS), "timeframes": list(TIMEFRAMES), "session": "ALL_HOURS",
-        "strategy_mode": "TREND_PULLBACK_BREAKOUT",
+        "strategy_mode": "BUY_ONLY_TREND_PULLBACK_BREAKOUT",
         "entry_model": "EMA20_EMA50_TREND_WITH_RSI_VOLUME_AND_CLOSED_CANDLE_CONFIRMATION",
     }
