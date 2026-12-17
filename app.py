@@ -926,7 +926,7 @@ def strategy_status_summary():
     ).count()
     active_legacy=Trade.query.filter(
         Trade.status.in_(OPEN_TRADE_STATUSES),Trade.expires_at>utcnow(),
-        Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%")
+        or_(Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%"),Trade.side!="BUY")
     ).count()
     primary=as_ai_analyst_strategy.diagnostic_self_test()
     active_scheduler=globals().get("scheduler")
