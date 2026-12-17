@@ -1244,9 +1244,9 @@ def update_trade_outcomes(market,tickers):
 
 def select_scan_candidates(universe,offset=0,batch_size=80):
     """Rotate through the full eligible universe without changing signal rules."""
-    # Prioritise fast-moving assets first (largest absolute 24h move), then liquidity.
-    # Cursor rotation continues into slower assets on subsequent 15m scan cycles.
-    ranked=sorted(universe,key=lambda x:(abs(float(x.get("change_pct") or 0)),float(x.get("quote_volume") or 0)),reverse=True)
+    # Rank the scan universe strictly by latest reported daily traded notional.
+    # Keep cursor rotation so lower-volume eligible symbols are still scanned.
+    ranked=sorted(universe,key=lambda x:float(x.get("quote_volume") or 0),reverse=True)
     if not ranked:
         return [],0,0
     start=int(offset or 0)%len(ranked)
@@ -1558,7 +1558,7 @@ def _run_market_scan_unlocked(market,force=False):
     for frame in frames_to_scan:
         frame_signals=sorted(
             (x for x in found if x["timeframe"]==frame),
-            key=lambda x:(x["score"],x.get("quote_volume",0)),
+            key=lambda x:float(x.get("quote_volume") or 0),
             reverse=True,
         )
         for signal in frame_signals[:3]:
