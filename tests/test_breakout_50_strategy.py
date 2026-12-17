@@ -44,32 +44,18 @@ class ASAIAnalystStrategyTests(unittest.TestCase):
         self.assertLess(result["tp2"], result["tp3"])
         self.assertEqual(result["reward_risk"], 3.0)
         self.assertEqual(result["strategy_fingerprint"], strategy.STRATEGY_FINGERPRINT)
+        self.assertIn(result["signal_strength"], ("BUY", "STRONG_BUY"))
+        self.assertIn(result["signal_label"], ("شراء", "شراء قوي"))
 
     def test_spot_never_publishes_sell(self):
         rows = [[i * 900000, 100-i*.05, 101-i*.05, 99-i*.05, 100-i*.05, 100] for i in range(100)]
         result = strategy.analyze("spot", "BTCUSDT", rows, "15m")
         self.assertIsNone(result)
 
-    def test_downtrend_pullback_can_publish_confirmed_sell(self):
-        closes = [150 - i * 0.08 + 1.2 * math.sin(i * 0.45) for i in range(100)]
-        ema20 = strategy._ema(closes[:-1], 20)[-1]
-        rows = []
-        for i, close in enumerate(closes):
-            op = close + 0.15
-            high = close + 0.35
-            low = close - 0.45
-            volume = 100
-            if i == 98:
-                high = ema20 - 0.08
-                volume = 160
-            rows.append([i * 900000, op, high, low, close, volume])
+    def test_downtrend_pullback_is_rejected_in_buy_only_mode(self):
+        rows = [[i * 900000, 150-i*.08, 151-i*.08, 149-i*.08, 150-i*.08, 100] for i in range(100)]
         result = strategy.analyze("futures", "ETHUSDT", rows, "15m")
-        self.assertIsNotNone(result)
-        self.assertEqual(result["side"], "SELL")
-        self.assertGreater(result["stop"], result["entry"])
-        self.assertGreater(result["entry"], result["tp1"])
-        self.assertGreater(result["tp1"], result["tp2"])
-        self.assertGreater(result["tp2"], result["tp3"])
+        self.assertIsNone(result)
 
     def test_insufficient_or_sideways_data_is_rejected(self):
         short = [[i * 900000, 100, 101, 99, 100, 10] for i in range(40)]
