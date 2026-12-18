@@ -967,6 +967,56 @@ def as_ai_analyst_strategy_status():
                     "updated_at":iso(now),"manual_only":True})
 
 
+@app.get("/api/opportunities/top")
+@limiter.limit("30 per minute")
+def top_market_opportunities():
+    """Return ranked active paper setups across all markets and timeframes."""
+    now=utcnow()
+    rows=Trade.query.filter(
+        Trade.status.in_(OPEN_TRADE_STATUSES), Trade.expires_at>now,
+        Trade.timeframe.in_(TIMEFRAMES),
+        Trade.reason.like(ACTIVE_STRATEGY_REASON_PREFIX+"%")
+    ).all()
+    eligible=[trade for trade in rows if trade_passes_frame_risk(trade)]
+    eligible.sort(key=lambda t:(float(t.score or 0),float(t.quote_volume or 0),
+                                aware(t.created_at) or now),reverse=True)
+    names={"spot":"Binance Spot","futures":"Binance Futures","alpha":"Binance Alpha",
+           "us-stocks":"الأسهم الأمريكية","us-contracts":"العقود الأمريكية",
+           "saudi":"السوق السعودي","forex":"الفوركس والذهب"}
+    signals=[]
+    for rank,trade in enumerate(eligible[:10],1):
+        item=trade_json(trade)
+        item["rank"]=rank
+        item["market_name"]=names.get(trade.market,trade.market)
+        item["age_minutes"]=max(0,int((now-aware(trade.created_at)).total_seconds()//60))
+        signals.append(item)
+    scan_status=[]
+    for market in MARKETS:
+        stamp=db.session.get(Setting,"scan:"+market)
+        meta_row=db.session.get(Setting,"scan-meta:"+market)
+        try:
+            meta=json.loads(meta_row.value) if meta_row else {}
+        except (TypeError,ValueError):
+            meta={}
+        updated=aware(datetime.fromisoformat(stamp.value)) if stamp and stamp.value else None
+        age=max(0,int((now-updated).total_seconds())) if updated else None
+        scan_status.append({
+            "market":market,"market_name":names.get(market,market),
+            "updated_at":iso(updated),"age_seconds":age,
+            "stale":age is None or age>25*60,
+            "scanned_timeframes":meta.get("scanned_timeframes",[]),
+            "timeframes":meta.get("timeframes",list(TIMEFRAMES)),
+            "incomplete_timeframes":meta.get("incomplete_timeframes",{}),
+            "data_status":meta.get("data_status","waiting"),
+            "analysis_completed":int(meta.get("analysis_completed",0) or 0),
+            "analysis_failed":int(meta.get("analysis_failed",0) or 0)
+        })
+    return jsonify({"ok":True,"signals":signals,"total_active":len(eligible),
+                    "markets":scan_status,"timeframes":list(TIMEFRAMES),
+                    "refresh_minutes":15,"updated_at":iso(now),"manual_only":True,
+                    "score_meaning":"technical_evidence_score_not_win_probability"})
+
+
 def scan_failure_code(exc):
     """Return a safe, low-cardinality reason; never log provider URLs or payloads."""
     if isinstance(exc, requests.exceptions.Timeout):
