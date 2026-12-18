@@ -69,20 +69,29 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 function overviewMarketCard(m){
  return '<article class="market-card market-open" role="button" tabindex="0" data-open="'+esc(m.id)+'"><div class="market-card-top"><span class="market-type">'+esc(m.id.toUpperCase())+'</span><span class="status-pending">'+(m.enabled?"مفتوح":"موقوف")+'</span></div><h3>'+esc(marketNames[m.id])+'</h3><p>'+esc(m.provider.configured?m.provider.source:"مصدر البيانات غير مهيأ")+'</p><div class="market-card-bottom"><span class="empty-status">افتح السوق لعرض الاتجاه والفرص</span><span class="arrow">↙</span></div></article>';
 }
-async function overview(root,version=renderVersion){
- lastOverviewRefresh=Date.now();
- try{
-  const markets=await api("/api/markets");
-  if(version!==renderVersion||currentPage!=="overview")return;
-  root.innerHTML='<div class="market-grid">'+markets.markets.map(m=>overviewMarketCard(m)).join("")+'</div><p class="market-overview-footnote">افتح أي سوق لعرض اتجاهه وبياناته المحفوظة والفرص الخاصة به.</p>';
-  root.querySelectorAll("[data-open]").forEach(x=>{x.addEventListener("click",()=>openPage(x.dataset.open));x.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openPage(x.dataset.open)}})});
- }catch(e){
-  if(version!==renderVersion||currentPage!=="overview")return;
-  root.innerHTML='<div class="panel empty-state"><b>تعذر تحميل قائمة الأسواق</b><p>'+esc(e.message)+'</p><button class="login-btn" id="retryOverview">إعادة المحاولة</button></div>';
-  $("#retryOverview").onclick=()=>overview(root,renderVersion);
+function topOpportunityCard(x){
+  const frame=(timeframeOptions.find(v=>v[0]===x.timeframe)||[x.timeframe,x.timeframe])[1];
+  return '<article class="top-opportunity"><div class="top-opportunity-head"><span class="opportunity-rank">#'+x.rank+'</span><div><b>'+esc(x.symbol)+'</b><small>'+esc(x.market_name||marketNames[x.market]||x.market)+' · '+esc(frame)+'</small></div><strong>'+Math.round(Number(x.score)||0)+'/100</strong></div><div class="top-opportunity-levels"><span>الدخول <b>'+money(x.entry)+'</b></span><span>الوقف <b>'+money(x.stop)+'</b></span><span>TP1 <b>'+money(x.tp1)+'</b></span><span>TP2 <b>'+money(x.tp2)+'</b></span><span>TP3 <b>'+money(x.tp3)+'</b></span></div><button type="button" class="opportunity-market-link" data-open="'+esc(x.market)+'">فتح السوق ↙</button></article>';
  }
-}
-async function marketPage(root,market,version=renderVersion){
+ async function overview(root,version=renderVersion){
+  lastOverviewRefresh=Date.now();
+  try{
+   const [markets,top]=await Promise.all([api("/api/markets"),api("/api/opportunities/top").catch(()=>({signals:[],markets:[]}))]);
+   if(version!==renderVersion||currentPage!=="overview")return;
+   const signals=Array.isArray(top.signals)?top.signals:[];
+   const statuses=Array.isArray(top.markets)?top.markets:[];
+   const fresh=statuses.filter(x=>!x.stale).length;
+   const frameNames=timeframeOptions.map(x=>x[1]).join(" · ");
+   const opportunityPanel='<section class="top-opportunities-panel"><div class="top-opportunities-title"><div><span class="section-kicker">STP GLOBAL SCANNER · 24/7</span><h2>أفضل الفرص من جميع الأسواق</h2><p>فحص مستقل لكل سوق وعلى الفريمات الستة: '+frameNames+'</p></div><div class="scanner-health"><i></i>'+fresh+'/7 أسواق محدثة</div></div>'+(signals.length?'<div class="top-opportunities-grid">'+signals.map(topOpportunityCard).join("")+'</div>':'<div class="top-opportunities-empty">لا توجد فرص مستوفية للشروط حالياً. الماسح ينتظر اكتمال الإشارات ولا يجبر الدخول.</div>')+'<small class="scanner-footnote">تحديث الماسح كل 15 دقيقة · تقييم فني من 100 وليس احتمال ربح · تنفيذ يدوي فقط.</small></section>';
+   root.innerHTML=opportunityPanel+'<div class="section-head"><div><span class="section-kicker">MARKET UNIVERSE</span><h2>الأسواق المتاحة</h2></div><span class="count-pill">7 أسواق</span></div><div class="market-grid">'+markets.markets.map(m=>overviewMarketCard(m)).join("")+'</div><p class="market-overview-footnote">افتح أي سوق لعرض اتجاهه وبياناته والفرص الخاصة به.</p>';
+   root.querySelectorAll("[data-open]").forEach(x=>{x.addEventListener("click",()=>openPage(x.dataset.open));x.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openPage(x.dataset.open)}})});
+  }catch(e){
+   if(version!==renderVersion||currentPage!=="overview")return;
+   root.innerHTML='<div class="panel empty-state"><b>تعذر تحميل قائمة الأسواق</b><p>'+esc(e.message)+'</p><button class="login-btn" id="retryOverview">إعادة المحاولة</button></div>';
+   $("#retryOverview").onclick=()=>overview(root,renderVersion);
+  }
+ }
+ async function marketPage(root,market,version=renderVersion){
  try{
   const timeframe=selectedTimeframe;
   const [snap,sig,engine]=await Promise.all([api("/api/markets/"+market+"/snapshot"),api("/api/markets/"+market+"/signals?timeframe="+encodeURIComponent(timeframe)),api("/api/strategy-status").catch(()=>null)]);
