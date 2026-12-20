@@ -65,7 +65,7 @@ class ASAIAnalystStrategyTests(unittest.TestCase):
         result = strategy.analyze("futures", "ETHUSDT", rows, "15m")
         self.assertIsNotNone(result)
         self.assertEqual(result["side"], "SELL")
-        self.assertEqual(result["signal_label"], "بيع")
+        self.assertEqual(result["signal_label"], "بيع قوي")
         self.assertGreater(result["stop"], result["entry"])
         self.assertGreater(result["entry"], result["tp1"])
         self.assertEqual(result["strategy_mode"], "DIRECTIONAL_TREND_PULLBACK_BREAKOUT")
