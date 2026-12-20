@@ -131,7 +131,7 @@ def analyze(market, symbol, rows, timeframe="15m", market_bias=None, diagnostics
     uptrend = close > ema50 and ema20 > ema50 and ema20 > ema20_prev
     downtrend = close < ema50 and ema20 < ema50 and ema20 < ema20_prev
     # Direction is determined independently for each symbol and timeframe.
-    # Spot is cash-only and therefore remains BUY-only; short-capable markets
+    # Spot and Alpha are cash-only and therefore remain BUY-only; short-capable markets
     # publish SELL setups only when their own completed-candle trend is bearish.
     if uptrend:
         side = "BUY"
