@@ -477,7 +477,7 @@ def market_tickers(market):
                     quote_volume=float(data["quoteVolume"])
                     price=float(data.get("lastPrice") or data.get("price") or 0)
                     change=float(data.get("priceChangePercent") or data.get("priceChange") or 0)
-                    if price>0 and all(math.isfinite(x) for x in (price,change,quote_volume)) and quote_volume>=5000000:
+                    if price>0 and all(math.isfinite(x) for x in (price,change,quote_volume)) and quote_volume>5000000:
                         return {"symbol":symbol,"price":price,"change_pct":change,"quote_volume":quote_volume}
                     return None
                 row=_row(symbol,data.get("lastPrice") or data.get("price"),data.get("priceChangePercent") or data.get("priceChange"),data.get("volume"))
