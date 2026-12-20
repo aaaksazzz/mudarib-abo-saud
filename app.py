@@ -1038,10 +1038,11 @@ def build_signal(market,item,timeframe,market_bias=None):
     rejections={}
     engine=strategy_engine_for_market(market)
     try:
-        setup=engine.analyze(
-            market,symbol,rows,timeframe=timeframe,market_bias=market_bias,diagnostics=rejections,
-            microstructure=microstructure,higher_timeframe_rows=higher_timeframe_rows
-        )
+        analysis_kwargs={"timeframe":timeframe,"market_bias":market_bias,
+                         "diagnostics":rejections,"microstructure":microstructure}
+        if higher_timeframe_rows is not None:
+            analysis_kwargs["higher_timeframe_rows"]=higher_timeframe_rows
+        setup=engine.analyze(market,symbol,rows,**analysis_kwargs)
     except Exception:
         app.logger.exception("Market strategy analysis failed: %s %s %s",market,symbol,timeframe)
         return {"_strategy_rejected":True,"_strategy_rejection_reasons":{"engine_error":1}}
