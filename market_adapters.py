@@ -383,7 +383,7 @@ def market_tickers(market):
             symbol=_saudi_symbol(x.get("symbol")) if market=="saudi" else x.get("symbol")
             if not symbol: continue
             row=_row(symbol,x.get("regularMarketPrice"),x.get("regularMarketChangePercent"),x.get("regularMarketVolume"),x.get("currency"))
-            if row and (market=="saudi" or row["quote_volume"]>=1000000): out.append(row)
+            if row and (market=="saudi" or row["quote_volume"]>=5000000): out.append(row)
         if market=="saudi" and out:
             # Complete Yahoo's partial screener with the official TASI equity universe.
             try:
@@ -477,11 +477,11 @@ def market_tickers(market):
                     quote_volume=float(data["quoteVolume"])
                     price=float(data.get("lastPrice") or data.get("price") or 0)
                     change=float(data.get("priceChangePercent") or data.get("priceChange") or 0)
-                    if price>0 and all(math.isfinite(x) for x in (price,change,quote_volume)) and quote_volume>=1000000:
+                    if price>0 and all(math.isfinite(x) for x in (price,change,quote_volume)) and quote_volume>5000000:
                         return {"symbol":symbol,"price":price,"change_pct":change,"quote_volume":quote_volume}
                     return None
                 row=_row(symbol,data.get("lastPrice") or data.get("price"),data.get("priceChangePercent") or data.get("priceChange"),data.get("volume"))
-                return row if row and row["quote_volume"]>=1000000 else None
+                return row if row and row["quote_volume"]>=5000000 else None
             except Exception:
                 return None
         with ThreadPoolExecutor(max_workers=8) as pool:
