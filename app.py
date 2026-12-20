@@ -1350,7 +1350,9 @@ def _run_market_scan_unlocked(market,force=False):
                 except (ValueError,TypeError):
                     meta={}
                 active=Trade.query.filter(Trade.market==market,Trade.status.in_(OPEN_TRADE_STATUSES),Trade.timeframe.in_(TIMEFRAMES),Trade.expires_at>now,Trade.reason.like(strategy_reason_prefix(market)+"%")).all()
-                active=[trade for trade in active if trade_passes_frame_risk(trade)]
+                cached_bias=meta.get("market_bias")
+                active=[trade for trade in active if trade_passes_frame_risk(trade)
+                        and cached_bias in ("BUY","SELL") and trade.side==cached_bias]
                 active.sort(key=lambda trade:(trade.quote_volume or 0,trade.score or 0),reverse=True)
                 active=active[:18]
                 return {"ok":True,"market":market,"signals":[trade_json(x) for x in active],"updated_at":scan_row.value,"cached":True,**meta}
@@ -1376,6 +1378,16 @@ def _run_market_scan_unlocked(market,force=False):
     market_up=sum(1 for item in universe if item.get("change_pct",0)>0)
     market_down=sum(1 for item in universe if item.get("change_pct",0)<0)
     market_bias="BUY" if market_up>market_down else "SELL" if market_down>market_up else None
+    # Immediately retire previously published trades that oppose the new bias.
+    # A neutral/unknown market direction retires both sides and publishes nothing.
+    direction_query=Trade.query.filter(
+        Trade.market==market,Trade.status.in_(OPEN_TRADE_STATUSES),
+        Trade.reason.like(strategy_reason_prefix(market)+"%")
+    )
+    if market_bias in ("BUY","SELL"):
+        direction_query=direction_query.filter(Trade.side!=market_bias)
+    direction_query.update({"status":"superseded"},synchronize_session=False)
+    db.session.commit()
     # Update outcomes first, then keep the previous signal batch visible until
     # this scan has successfully analysed enough fresh candles.
     update_trade_outcomes(market,universe)
@@ -1514,6 +1526,7 @@ def _run_market_scan_unlocked(market,force=False):
             Trade.timeframe.in_(TIMEFRAMES),Trade.expires_at>now,
             Trade.reason.like(strategy_reason_prefix(market)+"%")
         ).order_by(Trade.score.desc()).limit(18).all()
+        active=[trade for trade in active if market_bias in ("BUY","SELL") and trade.side==market_bias]
         return {"ok":True,"market":market,"signals":[trade_json(x) for x in active],
                 "updated_at":iso(now),"cached":False,"data_status":"unavailable",
                 "warning":"تعذر تحديث الشموع حالياً؛ تم الاحتفاظ بآخر الصفقات دون استبدالها.",
@@ -1666,7 +1679,8 @@ def _run_market_scan_unlocked(market,force=False):
     active=Trade.query.filter(Trade.market==market,Trade.status.in_(OPEN_TRADE_STATUSES),
         Trade.timeframe.in_(TIMEFRAMES),Trade.expires_at>now,
         Trade.reason.like(strategy_reason_prefix(market)+"%")).all()
-    active=[trade for trade in active if trade_passes_frame_risk(trade)]
+    active=[trade for trade in active if trade_passes_frame_risk(trade)
+            and market_bias in ("BUY","SELL") and trade.side==market_bias]
     active.sort(key=lambda trade:trade.score,reverse=True)
     active=active[:18]
     return {"ok":True,"market":market,"signals":[trade_json(x) for x in active],"updated_at":iso(now),
