@@ -821,7 +821,7 @@ def market_tickers(market):
         try:
             vol=float(t.get("quoteVolume",0)); change=float(t.get("priceChangePercent",0)); price=float(t.get("lastPrice",0))
             if not all(math.isfinite(value) for value in (vol,change,price)): continue
-            if vol<1_000_000 or price<=0: continue
+            if vol<5_000_000 or price<=0: continue
             out.append({"symbol":t["symbol"],"price":price,"change_pct":change,"quote_volume":vol})
         except (ValueError,TypeError): continue
     return sorted(out,key=lambda x:x["quote_volume"],reverse=True)
@@ -1018,6 +1018,9 @@ def build_signal(market,item,timeframe,market_bias=None):
     """Build a signal using the single active AS AI Analyst quant engine."""
     symbol=item["symbol"]
     rows=klines(market,symbol,timeframe,250)
+    higher_timeframe_rows=None
+    if timeframe=="15m":
+        higher_timeframe_rows=klines(market,symbol,"4h",250)
     required_rows=46
     if not isinstance(rows,list) or len(rows)<required_rows:
         received=len(rows) if isinstance(rows,list) else 0
@@ -1037,7 +1040,7 @@ def build_signal(market,item,timeframe,market_bias=None):
     try:
         setup=engine.analyze(
             market,symbol,rows,timeframe=timeframe,market_bias=market_bias,diagnostics=rejections,
-            microstructure=microstructure
+            microstructure=microstructure,higher_timeframe_rows=higher_timeframe_rows
         )
     except Exception:
         app.logger.exception("Market strategy analysis failed: %s %s %s",market,symbol,timeframe)
