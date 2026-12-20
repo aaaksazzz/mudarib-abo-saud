@@ -52,10 +52,19 @@ class ASAIAnalystStrategyTests(unittest.TestCase):
         result = strategy.analyze("spot", "BTCUSDT", rows, "15m")
         self.assertIsNone(result)
 
-    def test_downtrend_pullback_is_rejected_in_buy_only_mode(self):
+    def test_downtrend_can_publish_confirmed_sell_on_short_capable_market(self):
         rows = [[i * 900000, 150-i*.08, 151-i*.08, 149-i*.08, 150-i*.08, 100] for i in range(100)]
         result = strategy.analyze("futures", "ETHUSDT", rows, "15m")
-        self.assertIsNone(result)
+        self.assertIsNotNone(result)
+        self.assertEqual(result["side"], "SELL")
+        self.assertEqual(result["signal_label"], "بيع")
+        self.assertGreater(result["stop"], result["entry"])
+        self.assertGreater(result["entry"], result["tp1"])
+        self.assertEqual(result["strategy_mode"], "DIRECTIONAL_TREND_PULLBACK_BREAKOUT")
+
+    def test_spot_remains_buy_only(self):
+        rows = [[i * 900000, 150-i*.08, 151-i*.08, 149-i*.08, 150-i*.08, 100] for i in range(100)]
+        self.assertIsNone(strategy.analyze("spot", "ETHUSDT", rows, "15m"))
 
     def test_insufficient_or_sideways_data_is_rejected(self):
         short = [[i * 900000, 100, 101, 99, 100, 10] for i in range(40)]
@@ -66,7 +75,7 @@ class ASAIAnalystStrategyTests(unittest.TestCase):
     def test_engine_self_test(self):
         result = strategy.diagnostic_self_test()
         self.assertTrue(result["ok"], result)
-        self.assertEqual(result["strategy_mode"], "BUY_ONLY_TREND_PULLBACK_BREAKOUT")
+        self.assertEqual(result["strategy_mode"], "DIRECTIONAL_TREND_PULLBACK_BREAKOUT")
 
 
 if __name__ == "__main__":
