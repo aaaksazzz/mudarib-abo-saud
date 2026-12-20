@@ -252,6 +252,6 @@ def diagnostic_self_test():
     return {
         "ok": all(checks.values()), "fingerprint": STRATEGY_FINGERPRINT, "checks": checks,
         "markets": list(MARKETS), "timeframes": list(TIMEFRAMES), "session": "ALL_HOURS",
-        "strategy_mode": "BUY_ONLY_TREND_PULLBACK_BREAKOUT",
+        "strategy_mode": "DIRECTIONAL_TREND_PULLBACK_BREAKOUT",
         "entry_model": "EMA20_EMA50_TREND_WITH_RSI_VOLUME_AND_CLOSED_CANDLE_CONFIRMATION",
     }
