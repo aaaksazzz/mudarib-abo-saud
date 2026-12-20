@@ -141,6 +141,24 @@ def analyze(market, symbol, rows, timeframe="15m", market_bias=None, diagnostics
     else:
         return reject("trend_not_confirmed_neutral")
 
+    # The 15m chart is an entry timeframe, not the source of the main bias.
+    # Require its setup to agree with the completed 4h trend when supplied by
+    # the scanner; missing/short 4h history is rejected rather than guessed.
+    if timeframe == "15m" and higher_timeframe_rows is not None:
+        higher_bars = _bars(higher_timeframe_rows)
+        if len(higher_bars) < FRAME_PROFILES["4h"]["min_bars"]:
+            return reject("higher_timeframe_4h_history_incomplete")
+        higher_closes = [bar["close"] for bar in higher_bars]
+        higher_ema20 = _ema(higher_closes, 20)
+        higher_ema50 = _ema(higher_closes, 50)
+        higher_up = higher_closes[-1] > higher_ema50[-1] and higher_ema20[-1] > higher_ema50[-1] and higher_ema20[-1] > higher_ema20[-6]
+        higher_down = higher_closes[-1] < higher_ema50[-1] and higher_ema20[-1] < higher_ema50[-1] and higher_ema20[-1] < higher_ema20[-6]
+        higher_side = "BUY" if higher_up else "SELL" if higher_down and market != "spot" else None
+        if higher_side is None:
+            return reject("higher_timeframe_4h_trend_neutral")
+        if side != higher_side:
+            return reject("entry_direction_conflicts_with_4h_trend")
+
     rsi = _rsi(closes)
     recent = bars[-21:-1]
     if len(recent) < 20:
@@ -205,7 +223,7 @@ def analyze(market, symbol, rows, timeframe="15m", market_bias=None, diagnostics
     targets = target_prices(close, side, stop)
     if not targets:
         return reject("invalid_target_geometry")
-    change_pct = (close / closes[-21] - 1.0) * 100.0 if len(closes) > 21 else 0.0
+    change_pct = (close / previous["close"] - 1.0) * 100.0 if previous["close"] > 0 else 0.0
     return {
         "market": market, "symbol": str(symbol), "side": side,
         "entry": close, "stop": stop, "tp1": targets[0], "tp2": targets[1], "tp3": targets[2],
