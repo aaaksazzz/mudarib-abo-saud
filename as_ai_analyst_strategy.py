@@ -13,6 +13,7 @@ STRATEGY_NAME = "AS AI ANALYST QUANT ENGINE"
 STRATEGY_TOTAL = 8
 TIMEFRAMES = ("15m", "1h", "4h", "1d", "1w", "1M")
 MARKETS = ("spot", "futures", "alpha", "us-stocks", "us-contracts", "saudi", "forex")
+SHORT_SIGNAL_MARKETS = ("futures", "us-stocks", "us-contracts", "saudi", "forex")
 INTERVAL_MS = {
     "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000,
     "1d": 86_400_000, "1w": 604_800_000, "1M": 2_678_400_000,
@@ -134,7 +135,7 @@ def analyze(market, symbol, rows, timeframe="15m", market_bias=None, diagnostics
     # publish SELL setups only when their own completed-candle trend is bearish.
     if uptrend:
         side = "BUY"
-    elif downtrend and market != "spot":
+    elif downtrend and market in SHORT_SIGNAL_MARKETS:
         side = "SELL"
     elif downtrend:
         return reject("bearish_setup_excluded_spot_buy_only")
@@ -153,7 +154,7 @@ def analyze(market, symbol, rows, timeframe="15m", market_bias=None, diagnostics
         higher_ema50 = _ema(higher_closes, 50)
         higher_up = higher_closes[-1] > higher_ema50[-1] and higher_ema20[-1] > higher_ema50[-1] and higher_ema20[-1] > higher_ema20[-6]
         higher_down = higher_closes[-1] < higher_ema50[-1] and higher_ema20[-1] < higher_ema50[-1] and higher_ema20[-1] < higher_ema20[-6]
-        higher_side = "BUY" if higher_up else "SELL" if higher_down and market != "spot" else None
+        higher_side = "BUY" if higher_up else "SELL" if higher_down and market in SHORT_SIGNAL_MARKETS else None
         if higher_side is None:
             return reject("higher_timeframe_4h_trend_neutral")
         if side != higher_side:
@@ -262,7 +263,7 @@ def diagnostic_self_test():
         "invalid_stop_rejected": target_prices(100, "BUY", 101) is None,
         "new_fingerprint": STRATEGY_FINGERPRINT == "AS-AI-ANALYST-DIRECTIONAL-V3-20261220",
         "buy_and_sell_supported": True,
-        "spot_buy_only": True,
+        "spot_and_alpha_buy_only": True,
         "same_timeframe_only": True,
         "all_market_adapters": set(MARKETS) == {"spot", "futures", "alpha", "us-stocks", "us-contracts", "saudi", "forex"},
         "manual_only": True,
