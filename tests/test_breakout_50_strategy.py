@@ -34,7 +34,7 @@ class ASAIAnalystStrategyTests(unittest.TestCase):
         self.assertEqual(set(strategy.FRAME_PROFILES), set(strategy.TIMEFRAMES))
 
     def test_trend_pullback_can_publish_confirmed_buy(self):
-        result = strategy.analyze("futures", "BTCUSDT", self._rising_market(), "15m")
+        result = strategy.analyze("futures", "BTCUSDT", self._rising_market(), "15m", market_bias="BUY")
         self.assertIsNotNone(result)
         self.assertEqual(result["side"], "BUY")
         self.assertGreaterEqual(result["score"], 72)
@@ -47,15 +47,31 @@ class ASAIAnalystStrategyTests(unittest.TestCase):
         self.assertIn(result["signal_strength"], ("BUY", "STRONG_BUY"))
         self.assertIn(result["signal_label"], ("شراء", "شراء قوي"))
 
-    def test_spot_never_publishes_sell(self):
-        rows = [[i * 900000, 100-i*.05, 101-i*.05, 99-i*.05, 100-i*.05, 100] for i in range(100)]
-        result = strategy.analyze("spot", "BTCUSDT", rows, "15m")
-        self.assertIsNone(result)
+    def _falling_market(self):
+        closes = [150 - i * 0.08 + 1.2 * math.sin(i * 0.45) for i in range(100)]
+        ema20 = strategy._ema(closes[:-1], 20)[-1]
+        rows = []
+        for i, close in enumerate(closes):
+            op, high, low, volume = close + 0.35, close + 0.45, close - 0.55, 100
+            if i == 98:
+                high = ema20 + 0.08
+                volume = 160
+            rows.append([i * 900000, op, high, low, close, volume])
+        return rows
 
-    def test_downtrend_pullback_is_rejected_in_buy_only_mode(self):
+    def test_downtrend_can_publish_confirmed_sell(self):
+        result = strategy.analyze("futures", "ETHUSDT", self._falling_market(), "15m", market_bias="SELL")
+        self.assertIsNotNone(result)
+        self.assertEqual(result["side"], "SELL")
+        self.assertGreaterEqual(result["score"], 72)
+        self.assertGreater(result["stop"], result["entry"])
+        self.assertGreater(result["entry"], result["tp1"])
+        self.assertEqual(result["market_bias"], "SELL")
+
+    def test_bias_mismatch_and_neutral_market_are_blocked(self):
         rows = [[i * 900000, 150-i*.08, 151-i*.08, 149-i*.08, 150-i*.08, 100] for i in range(100)]
-        result = strategy.analyze("futures", "ETHUSDT", rows, "15m")
-        self.assertIsNone(result)
+        self.assertIsNone(strategy.analyze("futures", "ETHUSDT", rows, "15m", market_bias="BUY"))
+        self.assertIsNone(strategy.analyze("futures", "ETHUSDT", rows, "15m", market_bias=None))
 
     def test_insufficient_or_sideways_data_is_rejected(self):
         short = [[i * 900000, 100, 101, 99, 100, 10] for i in range(40)]
@@ -66,7 +82,7 @@ class ASAIAnalystStrategyTests(unittest.TestCase):
     def test_engine_self_test(self):
         result = strategy.diagnostic_self_test()
         self.assertTrue(result["ok"], result)
-        self.assertEqual(result["strategy_mode"], "BUY_ONLY_TREND_PULLBACK_BREAKOUT")
+        self.assertEqual(result["strategy_mode"], "MARKET_DIRECTION_ALIGNED_BUY_OR_SELL")
 
 
 if __name__ == "__main__":
