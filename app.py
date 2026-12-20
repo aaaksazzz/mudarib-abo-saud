@@ -1349,13 +1349,18 @@ def _run_market_scan_unlocked(market,force=False):
                     meta=json.loads(meta_row.value) if meta_row else {}
                 except (ValueError,TypeError):
                     meta={}
-                active=Trade.query.filter(Trade.market==market,Trade.status.in_(OPEN_TRADE_STATUSES),Trade.timeframe.in_(TIMEFRAMES),Trade.expires_at>now,Trade.reason.like(strategy_reason_prefix(market)+"%")).all()
                 cached_bias=meta.get("market_bias")
-                active=[trade for trade in active if trade_passes_frame_risk(trade)
-                        and cached_bias in ("BUY","SELL") and trade.side==cached_bias]
-                active.sort(key=lambda trade:(trade.quote_volume or 0,trade.score or 0),reverse=True)
-                active=active[:18]
-                return {"ok":True,"market":market,"signals":[trade_json(x) for x in active],"updated_at":scan_row.value,"cached":True,**meta}
+                current_snapshot=read_market_snapshot(market)
+                current_bias=(current_snapshot or {}).get("side") if current_snapshot and not current_snapshot.get("stale") else None
+                # Never serve cached trades when the live market direction changed
+                # or when the market snapshot is stale/unavailable.
+                if current_bias==cached_bias and current_bias in ("BUY","SELL"):
+                    active=Trade.query.filter(Trade.market==market,Trade.status.in_(OPEN_TRADE_STATUSES),Trade.timeframe.in_(TIMEFRAMES),Trade.expires_at>now,Trade.reason.like(strategy_reason_prefix(market)+"%")).all()
+                    active=[trade for trade in active if trade_passes_frame_risk(trade) and trade.side==current_bias]
+                    active.sort(key=lambda trade:(trade.quote_volume or 0,trade.score or 0),reverse=True)
+                    active=active[:18]
+                    return {"ok":True,"market":market,"signals":[trade_json(x) for x in active],"updated_at":scan_row.value,"cached":True,**meta}
+                app.logger.info("Invalidating cached scan after market direction change/stale snapshot: market=%s cached=%s current=%s",market,cached_bias,current_bias)
         except (ValueError,TypeError):
             app.logger.warning("Invalid scan timestamp for %s; forcing a fresh scan",market)
     frames_to_scan=[]
