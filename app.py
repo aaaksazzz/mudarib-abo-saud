@@ -142,8 +142,8 @@ def trade_json(trade):
         "entry":trade.entry,"stop":trade.stop,"tp1":trade.tp1,"tp2":trade.tp2,
         "tp3":trade.tp3,"score":trade.score,"timeframe":trade.timeframe,
         "quote_volume":trade.quote_volume or 0,
-        "signal_strength":"STRONG_BUY" if (trade.score or 0)>=85 else "BUY",
-        "signal_label":"شراء قوي" if (trade.score or 0)>=85 else "شراء",
+        "signal_strength":(("STRONG_BUY" if (trade.score or 0)>=85 else "BUY") if trade.side=="BUY" else ("STRONG_SELL" if (trade.score or 0)>=85 else "SELL")),
+        "signal_label":(("شراء قوي" if (trade.score or 0)>=85 else "شراء") if trade.side=="BUY" else ("بيع قوي" if (trade.score or 0)>=85 else "بيع")),
         "reward_risk":(round(abs(trade.tp3-trade.entry)/abs(trade.entry-trade.stop),2) if abs(trade.entry-trade.stop)>0 else None),
         "reason":"إعداد فني مؤكد",
         "analysis_summary":("اتجاه صاعد وزخم متوافق مع تأكيد سعري ووقف أسفل القاع الهيكلي." if trade.side=="BUY" else "اتجاه هابط وزخم متوافق مع تأكيد سعري ووقف أعلى القمة الهيكلية."),
@@ -910,7 +910,7 @@ def klines(market,symbol,interval,limit=120):
 TIMEFRAMES=as_ai_analyst_strategy.TIMEFRAMES
 
 STRATEGY_FINGERPRINT=as_ai_analyst_strategy.STRATEGY_FINGERPRINT
-AS_AI_ANALYST_REASON_PREFIX="AS AI ANALYST LONG ONLY:"
+AS_AI_ANALYST_REASON_PREFIX="AS AI ANALYST DIRECTIONAL:"
 ACTIVE_STRATEGY_REASON_PREFIX=AS_AI_ANALYST_REASON_PREFIX
 
 def strategy_reason_prefix(market):
@@ -925,12 +925,12 @@ def strategy_engine_name(market):
 @app.get("/api/strategy-status")
 def strategy_status_summary():
     active_current=Trade.query.filter(
-        Trade.status.in_(OPEN_TRADE_STATUSES),Trade.expires_at>utcnow(),Trade.side=="BUY",
+        Trade.status.in_(OPEN_TRADE_STATUSES),Trade.expires_at>utcnow(),
         Trade.reason.like(ACTIVE_STRATEGY_REASON_PREFIX+"%")
     ).count()
     active_legacy=Trade.query.filter(
         Trade.status.in_(OPEN_TRADE_STATUSES),Trade.expires_at>utcnow(),
-        or_(Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%"),Trade.side!="BUY")
+        Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%")
     ).count()
     primary=as_ai_analyst_strategy.diagnostic_self_test()
     active_scheduler=globals().get("scheduler")
@@ -2159,7 +2159,7 @@ with app.app_context():
     # Retire open records from every previous strategy immediately on upgrade.
     Trade.query.filter(
         Trade.status.in_(OPEN_TRADE_STATUSES),
-        or_(Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%"),Trade.side!="BUY")
+        Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%")
     ).update({"status":"superseded"}, synchronize_session=False)
     db.session.commit()
     provision_admin_from_env()
