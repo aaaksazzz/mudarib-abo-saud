@@ -10,7 +10,7 @@ Production-oriented market intelligence terminal.
 - Liveness endpoint `GET /health` and readiness endpoint `GET /ready`.
 
 ## Market data integrations
-- **Binance Spot / USD-M Futures:** active USDT pairs and perpetual contracts, stablecoin base assets excluded, configured 24-hour quote-volume floor applied.
+- **Binance Spot / USD-M Futures:** active USDT pairs and perpetual contracts, stablecoin base assets excluded, 24-hour quote-volume floor of at least $5M applied.
 - **Binance Alpha:** public Alpha symbol, ticker and candle endpoints.
 - **US stocks:** Yahoo public screeners are merged and filtered using 24-hour traded value of at least $1M. This is a broad public screener universe, not a guaranteed exhaustive list of every US-listed security.
 - **US contracts:** the supported Yahoo futures-symbol list is filtered at $1M estimated 24-hour USD notional using each contract's multiplier; it is not a complete exchange directory.
@@ -18,10 +18,10 @@ Production-oriented market intelligence terminal.
 - **Forex & Gold:** public Yahoo symbol list; FX tick volume is not represented as exchange-traded dollar volume.
 
 ## Active engine: AS AI ANALYST QUANT ENGINE
-- The single active trade-generation engine is `as_ai_analyst_strategy.py`, fingerprint `AS-AI-ANALYST-QUANT-V1-20261215`. The previous false-breakout reversal engine and separate US entry engine are no longer selected for live signal generation.
+- The single active trade-generation engine is `as_ai_analyst_strategy.py`, fingerprint `AS-AI-ANALYST-DIRECTIONAL-V3-20261220`. The previous false-breakout reversal engine and separate US entry engine are no longer selected for live signal generation.
 - One shared analysis model covers all seven markets: Binance Spot, Binance Futures, Binance Alpha, US stocks, US contracts, Saudi equities, and Forex/Gold. Each market retains its own public data adapter and eligibility universe.
 - Six completed-candle timeframes are evaluated independently: 15m, 1h, 4h, 1d, 1w and 1M. The engine combines EMA20/EMA50 trend alignment and slope, RSI momentum, 20-candle relative volume, confirmed breakout or EMA20 pullback, directional candle confirmation, ATR and recent swing structure.
-- A trade is published only when the evidence score meets the minimum threshold and the structural stop passes timeframe-specific risk limits. Spot remains BUY-only. No setup means WAIT; missing, stale or conflicting data never creates a trade.
+- A trade is published only when the evidence score meets the minimum threshold and the structural stop passes timeframe-specific risk limits. Spot remains BUY-only; short-capable markets publish BUY only in a confirmed uptrend and SELL only in a confirmed downtrend. The 15m entry scan must agree with the completed 4h trend. Neutral or conflicting trends produce no trade; missing or stale data never creates a signal.
 - Entry is anchored to a validated live quote. TP1/TP2/TP3 are 1R/2R/3R and stop placement is structural. Displayed technical score is an evidence-quality score, not a calibrated win probability.
 - This is a deterministic quantitative analyst, not a hosted generative LLM. Market scanning and trade publication do not require `OPENAI_API_KEY`; no AI API call is made by the signal engine.
 - All signals remain paper/manual. No broker credentials, account API keys, or automatic order execution are used.
