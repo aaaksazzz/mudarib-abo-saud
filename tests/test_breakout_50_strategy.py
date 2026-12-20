@@ -74,6 +74,12 @@ class ASAIAnalystStrategyTests(unittest.TestCase):
         rows = [[i * 900000, 150-i*.08, 151-i*.08, 149-i*.08, 150-i*.08, 100] for i in range(100)]
         self.assertIsNone(strategy.analyze("spot", "ETHUSDT", rows, "15m"))
 
+    def test_15m_entry_must_match_completed_4h_trend(self):
+        rising_15m = self._rising_market()
+        falling_4h = [[i * 14400000, 150-i*.08, 151-i*.08, 149-i*.08, 150-i*.08, 100] for i in range(100)]
+        result = strategy.analyze("futures", "BTCUSDT", rising_15m, "15m", higher_timeframe_rows=falling_4h)
+        self.assertIsNone(result)
+
     def test_insufficient_or_sideways_data_is_rejected(self):
         short = [[i * 900000, 100, 101, 99, 100, 10] for i in range(40)]
         self.assertIsNone(strategy.analyze("futures", "BTCUSDT", short, "15m"))
