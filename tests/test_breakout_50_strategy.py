@@ -53,7 +53,15 @@ class ASAIAnalystStrategyTests(unittest.TestCase):
         self.assertIsNone(result)
 
     def test_downtrend_can_publish_confirmed_sell_on_short_capable_market(self):
-        rows = [[i * 900000, 150-i*.08, 151-i*.08, 149-i*.08, 150-i*.08, 100] for i in range(100)]
+        closes = [150 - i * 0.08 + 1.2 * math.sin(i * 0.45) for i in range(100)]
+        ema20 = strategy._ema(closes[:-1], 20)[-1]
+        rows = []
+        for i, close in enumerate(closes):
+            op, high, low, volume = close + 0.35, close + 0.45, close - 0.55, 100
+            if i == 98:
+                high = ema20 - 0.03
+                volume = 160
+            rows.append([i * 900000, op, high, low, close, volume])
         result = strategy.analyze("futures", "ETHUSDT", rows, "15m")
         self.assertIsNotNone(result)
         self.assertEqual(result["side"], "SELL")
