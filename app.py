@@ -141,7 +141,7 @@ def trade_json(trade):
         "id":trade.id,"market":trade.market,"symbol":trade.symbol,"side":trade.side,
         "entry":trade.entry,"stop":trade.stop,"tp1":trade.tp1,"tp2":trade.tp2,
         "tp3":trade.tp3,"score":trade.score,"timeframe":trade.timeframe,
-        "quote_volume":trade.quote_volume or 0,
+        "quote_volume":trade.quote_volume or 0,"change_pct":trade.change_15m_pct or 0,
         "signal_strength":(("STRONG_BUY" if (trade.score or 0)>=85 else "BUY") if trade.side=="BUY" else ("STRONG_SELL" if (trade.score or 0)>=85 else "SELL")),
         "signal_label":(("شراء قوي" if (trade.score or 0)>=85 else "شراء") if trade.side=="BUY" else ("بيع قوي" if (trade.score or 0)>=85 else "بيع")),
         "reward_risk":(round(abs(trade.tp3-trade.entry)/abs(trade.entry-trade.stop),2) if abs(trade.entry-trade.stop)>0 else None),
