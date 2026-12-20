@@ -821,7 +821,7 @@ def market_tickers(market):
         try:
             vol=float(t.get("quoteVolume",0)); change=float(t.get("priceChangePercent",0)); price=float(t.get("lastPrice",0))
             if not all(math.isfinite(value) for value in (vol,change,price)): continue
-            if vol<5_000_000 or price<=0: continue
+            if vol<=5_000_000 or price<=0: continue
             out.append({"symbol":t["symbol"],"price":price,"change_pct":change,"quote_volume":vol})
         except (ValueError,TypeError): continue
     return sorted(out,key=lambda x:x["quote_volume"],reverse=True)
