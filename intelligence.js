@@ -43,7 +43,10 @@ function renderSignals(signals){
   const shown=frame==="all"?FRAME_LIST:FRAME_LIST.filter(x=>x[0]===frame);
   $("#results").innerHTML=shown.map(([id,label])=>{
    const rows=signals.filter(x=>x.timeframe===id);
-   return '<section class="timeframe-group"><div class="timeframe-group-head"><b>'+label+'</b><small>'+rows.length+' صفقة</small></div>'+(rows.length?rows.map(signalCard).join(""):'<div class="frame-empty">لا توجد صفقة مؤكدة على هذا الفريم حالياً.</div>')+'</section>';
+   const buys=rows.filter(x=>x.side==="BUY").sort((a,b)=>Number(b.change_pct||0)-Number(a.change_pct||0));
+   const sells=rows.filter(x=>x.side==="SELL").sort((a,b)=>Number(a.change_pct||0)-Number(b.change_pct||0));
+   const group=(title,items,side)=>'<div class="signal-side-group '+side+'"><div class="timeframe-group-head"><b>'+title+'</b><small>'+items.length+' صفقة</small></div>'+(items.length?items.map(signalCard).join(""):'<div class="frame-empty">لا توجد فرص مؤكدة حالياً.</div>')+'</div>';
+   return '<section class="timeframe-group"><div class="timeframe-group-head"><b>'+label+'</b><small>'+rows.length+' صفقة</small></div>'+group("فرص الشراء",buys,"buy-group")+group("فرص البيع",sells,"sell-group")+'</section>';
   }).join("");
   renderSmartMoney();
  };
