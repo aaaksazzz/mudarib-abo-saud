@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 
-STRATEGY_FINGERPRINT = "AS-AI-ANALYST-LONG-ONLY-V2-20261217"
+STRATEGY_FINGERPRINT = "AS-AI-ANALYST-DIRECTIONAL-V3-20261220"
 STRATEGY_NAME = "AS AI ANALYST QUANT ENGINE"
 STRATEGY_TOTAL = 8
 TIMEFRAMES = ("15m", "1h", "4h", "1d", "1w", "1M")
@@ -129,12 +129,17 @@ def analyze(market, symbol, rows, timeframe="15m", market_bias=None, diagnostics
     # Direction must agree with both the trend stack and its recent slope.
     uptrend = close > ema50 and ema20 > ema50 and ema20 > ema20_prev
     downtrend = close < ema50 and ema20 < ema50 and ema20 < ema20_prev
-    # STP is configured as a long-only signal engine across every market.
-    # Signals are evaluated on the requested timeframe only; no higher-frame
-    # confirmation or cross-timeframe substitution is applied.
-    if not uptrend:
-        return reject("buy_trend_not_confirmed" if not downtrend else "bearish_setup_excluded_buy_only")
-    side = "BUY"
+    # Direction is determined independently for each symbol and timeframe.
+    # Spot is cash-only and therefore remains BUY-only; short-capable markets
+    # publish SELL setups only when their own completed-candle trend is bearish.
+    if uptrend:
+        side = "BUY"
+    elif downtrend and market != "spot":
+        side = "SELL"
+    elif downtrend:
+        return reject("bearish_setup_excluded_spot_buy_only")
+    else:
+        return reject("trend_not_confirmed_neutral")
 
     rsi = _rsi(closes)
     recent = bars[-21:-1]
@@ -205,8 +210,8 @@ def analyze(market, symbol, rows, timeframe="15m", market_bias=None, diagnostics
         "market": market, "symbol": str(symbol), "side": side,
         "entry": close, "stop": stop, "tp1": targets[0], "tp2": targets[1], "tp3": targets[2],
         "score": float(min(100, score)),
-        "signal_strength": "STRONG_BUY" if score >= 85 else "BUY",
-        "signal_label": "شراء قوي" if score >= 85 else "شراء",
+        "signal_strength": ("STRONG_BUY" if score >= 85 else "BUY") if side == "BUY" else ("STRONG_SELL" if score >= 85 else "SELL"),
+        "signal_label": ("شراء قوي" if score >= 85 else "شراء") if side == "BUY" else ("بيع قوي" if score >= 85 else "بيع"),
         "timeframe": timeframe,
         "signal_candle_time": current["time"], "atr": atr,
         "risk_pct": round(risk_pct * 100, 4), "risk_distance": risk, "reward_risk": 3.0,
@@ -219,7 +224,7 @@ def analyze(market, symbol, rows, timeframe="15m", market_bias=None, diagnostics
         "strategy_count": len(confirmations), "strategy_total": 8,
         "strategy": STRATEGY_FINGERPRINT + "_" + market.upper() + "_" + timeframe,
         "strategy_fingerprint": STRATEGY_FINGERPRINT, "session_mode": "ALL_HOURS",
-        "strategy_mode": "BUY_ONLY_TREND_PULLBACK_BREAKOUT",
+        "strategy_mode": "DIRECTIONAL_TREND_PULLBACK_BREAKOUT",
         "reason": (
             f"{STRATEGY_NAME}: {side} مع اتجاه EMA20/EMA50، RSI={rsi:.1f}، "
             f"تأكيد {'اختراق 20 شمعة' if breakout else 'ارتداد EMA20'}، "
@@ -237,8 +242,9 @@ def diagnostic_self_test():
         "buy_targets_1r_2r_3r": target_prices(100, "BUY", 98) == (102, 104, 106),
         "sell_targets_1r_2r_3r": target_prices(100, "SELL", 102) == (98, 96, 94),
         "invalid_stop_rejected": target_prices(100, "BUY", 101) is None,
-        "new_fingerprint": STRATEGY_FINGERPRINT == "AS-AI-ANALYST-LONG-ONLY-V2-20261217",
-        "buy_only": True,
+        "new_fingerprint": STRATEGY_FINGERPRINT == "AS-AI-ANALYST-DIRECTIONAL-V3-20261220",
+        "buy_and_sell_supported": True,
+        "spot_buy_only": True,
         "same_timeframe_only": True,
         "all_market_adapters": set(MARKETS) == {"spot", "futures", "alpha", "us-stocks", "us-contracts", "saudi", "forex"},
         "manual_only": True,
