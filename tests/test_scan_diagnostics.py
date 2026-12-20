@@ -113,7 +113,7 @@ class ScanDiagnosticsTests(unittest.TestCase):
         self.assertFalse(platform_app.trade_passes_frame_risk(intraday))
         self.assertFalse(platform_app.trade_passes_frame_risk(wrong_side))
 
-    def test_cached_trade_visibility_is_independent_of_market_bias(self):
+    def test_cached_trade_rows_can_contain_both_sides_before_direction_filter(self):
         cached = [
             type("TradeStub", (), {"side":"BUY"})(),
             type("TradeStub", (), {"side":"SELL"})(),
@@ -121,17 +121,20 @@ class ScanDiagnosticsTests(unittest.TestCase):
         visible = list(cached)
         self.assertEqual([trade.side for trade in visible], ["BUY", "SELL"])
 
-    def test_scan_keeps_signals_independent_of_market_bias(self):
+    def test_scan_filters_signals_to_market_direction(self):
         signals = [
             {"symbol": "LONG", "side": "BUY", "timeframe": "15m"},
             {"symbol": "SHORT", "side": "SELL", "timeframe": "15m"},
         ]
         aligned, rejected = platform_app.align_signals_with_market_bias(signals, "SELL")
-        self.assertEqual([signal["symbol"] for signal in aligned], ["LONG", "SHORT"])
-        self.assertEqual(rejected, 0)
+        self.assertEqual([signal["symbol"] for signal in aligned], ["SHORT"])
+        self.assertEqual(rejected, 1)
+        bullish, bullish_rejected = platform_app.align_signals_with_market_bias(signals, "BUY")
+        self.assertEqual([signal["symbol"] for signal in bullish], ["LONG"])
+        self.assertEqual(bullish_rejected, 1)
         neutral, neutral_rejected = platform_app.align_signals_with_market_bias(signals, None)
-        self.assertEqual(neutral, signals)
-        self.assertEqual(neutral_rejected, 0)
+        self.assertEqual(neutral, [])
+        self.assertEqual(neutral_rejected, 2)
 
     def test_legacy_market_signals_route_rejects_unknown_timeframe(self):
         response = platform_app.app.test_client().get(

@@ -910,7 +910,7 @@ def klines(market,symbol,interval,limit=120):
 TIMEFRAMES=as_ai_analyst_strategy.TIMEFRAMES
 
 STRATEGY_FINGERPRINT=as_ai_analyst_strategy.STRATEGY_FINGERPRINT
-AS_AI_ANALYST_REASON_PREFIX="AS AI ANALYST LONG ONLY:"
+AS_AI_ANALYST_REASON_PREFIX="AS AI ANALYST DIRECTIONAL:"
 ACTIVE_STRATEGY_REASON_PREFIX=AS_AI_ANALYST_REASON_PREFIX
 
 def strategy_reason_prefix(market):
@@ -925,12 +925,12 @@ def strategy_engine_name(market):
 @app.get("/api/strategy-status")
 def strategy_status_summary():
     active_current=Trade.query.filter(
-        Trade.status.in_(OPEN_TRADE_STATUSES),Trade.expires_at>utcnow(),Trade.side=="BUY",
+        Trade.status.in_(OPEN_TRADE_STATUSES),Trade.expires_at>utcnow(),Trade.side.in_(("BUY","SELL")),
         Trade.reason.like(ACTIVE_STRATEGY_REASON_PREFIX+"%")
     ).count()
     active_legacy=Trade.query.filter(
         Trade.status.in_(OPEN_TRADE_STATUSES),Trade.expires_at>utcnow(),
-        or_(Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%"),Trade.side!="BUY")
+        or_(Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%"),~Trade.side.in_(("BUY","SELL")))
     ).count()
     primary=as_ai_analyst_strategy.diagnostic_self_test()
     active_scheduler=globals().get("scheduler")
@@ -1288,8 +1288,11 @@ def market_scan_timeframes(market):
 
 
 def align_signals_with_market_bias(signals, market_bias):
-    """Compatibility shim: entries are independent of market-wide breadth."""
-    return list(signals or []),0
+    """Hard publication gate: only signals matching the current market direction survive."""
+    if market_bias not in ("BUY","SELL"):
+        return [],len(signals or [])
+    aligned=[signal for signal in (signals or []) if signal.get("side")==market_bias]
+    return aligned,len(signals or [])-len(aligned)
 
 
 def trade_passes_frame_risk(trade):
@@ -1346,11 +1349,18 @@ def _run_market_scan_unlocked(market,force=False):
                     meta=json.loads(meta_row.value) if meta_row else {}
                 except (ValueError,TypeError):
                     meta={}
-                active=Trade.query.filter(Trade.market==market,Trade.status.in_(OPEN_TRADE_STATUSES),Trade.timeframe.in_(TIMEFRAMES),Trade.expires_at>now,Trade.reason.like(strategy_reason_prefix(market)+"%")).all()
-                active=[trade for trade in active if trade_passes_frame_risk(trade)]
-                active.sort(key=lambda trade:(trade.quote_volume or 0,trade.score or 0),reverse=True)
-                active=active[:18]
-                return {"ok":True,"market":market,"signals":[trade_json(x) for x in active],"updated_at":scan_row.value,"cached":True,**meta}
+                cached_bias=meta.get("market_bias")
+                current_snapshot=read_market_snapshot(market)
+                current_bias=(current_snapshot or {}).get("side") if current_snapshot and not current_snapshot.get("stale") else None
+                # Never serve cached trades when the live market direction changed
+                # or when the market snapshot is stale/unavailable.
+                if current_bias==cached_bias and current_bias in ("BUY","SELL"):
+                    active=Trade.query.filter(Trade.market==market,Trade.status.in_(OPEN_TRADE_STATUSES),Trade.timeframe.in_(TIMEFRAMES),Trade.expires_at>now,Trade.reason.like(strategy_reason_prefix(market)+"%")).all()
+                    active=[trade for trade in active if trade_passes_frame_risk(trade) and trade.side==current_bias]
+                    active.sort(key=lambda trade:(trade.quote_volume or 0,trade.score or 0),reverse=True)
+                    active=active[:18]
+                    return {"ok":True,"market":market,"signals":[trade_json(x) for x in active],"updated_at":scan_row.value,"cached":True,**meta}
+                app.logger.info("Invalidating cached scan after market direction change/stale snapshot: market=%s cached=%s current=%s",market,cached_bias,current_bias)
         except (ValueError,TypeError):
             app.logger.warning("Invalid scan timestamp for %s; forcing a fresh scan",market)
     frames_to_scan=[]
@@ -1373,6 +1383,16 @@ def _run_market_scan_unlocked(market,force=False):
     market_up=sum(1 for item in universe if item.get("change_pct",0)>0)
     market_down=sum(1 for item in universe if item.get("change_pct",0)<0)
     market_bias="BUY" if market_up>market_down else "SELL" if market_down>market_up else None
+    # Immediately retire previously published trades that oppose the new bias.
+    # A neutral/unknown market direction retires both sides and publishes nothing.
+    direction_query=Trade.query.filter(
+        Trade.market==market,Trade.status.in_(OPEN_TRADE_STATUSES),
+        Trade.reason.like(strategy_reason_prefix(market)+"%")
+    )
+    if market_bias in ("BUY","SELL"):
+        direction_query=direction_query.filter(Trade.side!=market_bias)
+    direction_query.update({"status":"superseded"},synchronize_session=False)
+    db.session.commit()
     # Update outcomes first, then keep the previous signal batch visible until
     # this scan has successfully analysed enough fresh candles.
     update_trade_outcomes(market,universe)
@@ -1511,6 +1531,7 @@ def _run_market_scan_unlocked(market,force=False):
             Trade.timeframe.in_(TIMEFRAMES),Trade.expires_at>now,
             Trade.reason.like(strategy_reason_prefix(market)+"%")
         ).order_by(Trade.score.desc()).limit(18).all()
+        active=[trade for trade in active if market_bias in ("BUY","SELL") and trade.side==market_bias]
         return {"ok":True,"market":market,"signals":[trade_json(x) for x in active],
                 "updated_at":iso(now),"cached":False,"data_status":"unavailable",
                 "warning":"تعذر تحديث الشموع حالياً؛ تم الاحتفاظ بآخر الصفقات دون استبدالها.",
@@ -1542,7 +1563,7 @@ def _run_market_scan_unlocked(market,force=False):
     freshness={key:sum(value[key] for value in freshness_by_frame.values())
                for key in ("rejected_stale_candle","rejected_late_price")}
     fresh_matches=len(found)
-    # Direction is determined by each setup and Saudi session mode, not market breadth.
+    # Enforce the market-wide direction again immediately before persistence.
     found,direction_rejected=align_signals_with_market_bias(found,market_bias)
     app.logger.info("signal validation: market=%s universe=%s scanned=%s completed=%s failed=%s strategy=%s fresh=%s accepted=%s stale=%s late=%s market_breadth=%s",
                     market,len(universe),len(candidates),completed,failed,strategy_matches,fresh_matches,len(found),
@@ -1663,7 +1684,8 @@ def _run_market_scan_unlocked(market,force=False):
     active=Trade.query.filter(Trade.market==market,Trade.status.in_(OPEN_TRADE_STATUSES),
         Trade.timeframe.in_(TIMEFRAMES),Trade.expires_at>now,
         Trade.reason.like(strategy_reason_prefix(market)+"%")).all()
-    active=[trade for trade in active if trade_passes_frame_risk(trade)]
+    active=[trade for trade in active if trade_passes_frame_risk(trade)
+            and market_bias in ("BUY","SELL") and trade.side==market_bias]
     active.sort(key=lambda trade:trade.score,reverse=True)
     active=active[:18]
     return {"ok":True,"market":market,"signals":[trade_json(x) for x in active],"updated_at":iso(now),
@@ -2159,7 +2181,7 @@ with app.app_context():
     # Retire open records from every previous strategy immediately on upgrade.
     Trade.query.filter(
         Trade.status.in_(OPEN_TRADE_STATUSES),
-        or_(Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%"),Trade.side!="BUY")
+        or_(Trade.reason.not_like(ACTIVE_STRATEGY_REASON_PREFIX+"%"),~Trade.side.in_(("BUY","SELL")))
     ).update({"status":"superseded"}, synchronize_session=False)
     db.session.commit()
     provision_admin_from_env()
