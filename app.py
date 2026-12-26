@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 import html
 import market_adapters
 import as_ai_analyst_strategy
+import strategy_lab
 # Backward-compatible alias for older tests/integrations; all markets use AS AI Analyst.
 breakout_50_strategy=as_ai_analyst_strategy
 import stp_autoblog
@@ -909,7 +910,7 @@ def klines(market,symbol,interval,limit=120):
     return fetch_json(base+path,{"symbol":symbol,"interval":interval,"limit":limit})
 TIMEFRAMES=as_ai_analyst_strategy.TIMEFRAMES
 
-STRATEGY_FINGERPRINT=as_ai_analyst_strategy.STRATEGY_FINGERPRINT
+STRATEGY_FINGERPRINT=strategy_lab.LAB_VERSION
 AS_AI_ANALYST_REASON_PREFIX="AS AI ANALYST DIRECTIONAL:"
 ACTIVE_STRATEGY_REASON_PREFIX=AS_AI_ANALYST_REASON_PREFIX
 
@@ -1015,13 +1016,10 @@ def record_scan_failure(frame_stats,frame,item,code):
 
 
 def build_signal(market,item,timeframe,market_bias=None):
-    """Build a signal using the single active AS AI Analyst quant engine."""
+    """Build a signal only from a walk-forward-validated strategy genome."""
     symbol=item["symbol"]
     rows=klines(market,symbol,timeframe,250)
-    higher_timeframe_rows=None
-    if timeframe=="15m":
-        higher_timeframe_rows=klines(market,symbol,"4h",250)
-    required_rows=46
+    required_rows=100
     if not isinstance(rows,list) or len(rows)<required_rows:
         received=len(rows) if isinstance(rows,list) else 0
         reason=("invalid_candle_payload" if not isinstance(rows,list)
@@ -1029,32 +1027,20 @@ def build_signal(market,item,timeframe,market_bias=None):
                 else "insufficient_history")
         return {"_data_incomplete":True,"_candles_received":received,
                 "_diagnostic_code":reason}
-    microstructure=None
-    if item.get("include_microstructure") and market in ("spot","futures"):
-        try:
-            microstructure=market_adapters.microstructure(market,symbol)
-        except Exception:
-            microstructure=None
-    rejections={}
-    engine=strategy_engine_for_market(market)
     try:
-        analysis_kwargs={"timeframe":timeframe,"market_bias":market_bias,
-                         "diagnostics":rejections,"microstructure":microstructure}
-        if higher_timeframe_rows is not None:
-            analysis_kwargs["higher_timeframe_rows"]=higher_timeframe_rows
-        setup=engine.analyze(market,symbol,rows,**analysis_kwargs)
+        setup=strategy_lab.analyze(market,symbol,rows,timeframe,market_bias)
     except Exception:
-        app.logger.exception("Market strategy analysis failed: %s %s %s",market,symbol,timeframe)
-        return {"_strategy_rejected":True,"_strategy_rejection_reasons":{"engine_error":1}}
+        app.logger.exception("STP strategy lab failed: %s %s %s",market,symbol,timeframe)
+        return {"_strategy_rejected":True,"_strategy_rejection_reasons":{"strategy_lab_error":1}}
     if not setup:
         return {"_strategy_rejected":True,
-                "_strategy_rejection_reasons":rejections or {"no_confirmed_trend_setup":1}}
+                "_strategy_rejection_reasons":{"no_walk_forward_validated_candidate":1}}
     setup["signal_timeframe"]=timeframe
-    setup["strategy_fingerprint"]=engine.STRATEGY_FINGERPRINT
-    setup["strategy"]=engine.STRATEGY_FINGERPRINT+"_"+market.upper()+"_"+timeframe
-    setup["strategy_names"]=list(setup.get("strategy_names") or setup.get("confirmations") or [])
+    setup["strategy_fingerprint"]=strategy_lab.LAB_VERSION
+    setup["strategy"]=strategy_lab.LAB_VERSION+"_"+market.upper()+"_"+timeframe
+    setup["strategy_names"]=list(setup.get("strategy_names") or [])
     setup["strategy_count"]=len(setup["strategy_names"])
-    setup["strategy_total"]=int(setup.get("strategy_total") or getattr(engine,"STRATEGY_TOTAL",len(setup["strategy_names"])))
+    setup["strategy_total"]=1
     setup["reason"]=strategy_reason_prefix(market)+" "+timeframe+"; "+setup.get("reason","")
     setup.update({"market":market,"symbol":symbol,"quote_volume":item.get("quote_volume",0),
                   "status":"active","timeframe":timeframe})
@@ -1292,8 +1278,12 @@ def market_scan_timeframes(market):
 
 
 def align_signals_with_market_bias(signals, market_bias):
-    """Compatibility shim: entries are independent of market-wide breadth."""
-    return list(signals or []),0
+    """Final hard gate: never publish a signal against market breadth."""
+    candidates=list(signals or [])
+    if market_bias not in ("BUY","SELL"):
+        return [],len(candidates)
+    aligned=[signal for signal in candidates if signal.get("side")==market_bias]
+    return aligned,len(candidates)-len(aligned)
 
 
 def trade_passes_frame_risk(trade):
