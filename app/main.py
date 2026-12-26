@@ -1,11 +1,8 @@
-import asyncio
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from .universe import MARKETS, TIMEFRAMES, US_FUTURES_GROUPS
-from .market_data import ticker_snapshot, history, binance_klines
-from .signals import analyze
 from .telegram import telegram_status, scan_telegram_market
 
 BUILD_ID = "stp-2026-12-27-telegram-only"
