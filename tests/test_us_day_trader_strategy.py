@@ -32,9 +32,9 @@ class UnifiedASAIAnalystTests(unittest.TestCase):
             "reason": "test setup",
         }
         with patch.object(platform_app, "klines", return_value=rows), \
-             patch.object(active_strategy, "analyze", return_value=payload.copy()):
-            result = platform_app.build_signal("us-stocks", {"symbol": "AAPL"}, "15m")
-        self.assertEqual(result["strategy_fingerprint"], active_strategy.STRATEGY_FINGERPRINT)
+             patch.object(platform_app.strategy_lab, "analyze", return_value=payload.copy()):
+            result = platform_app.build_signal("us-stocks", {"symbol": "AAPL"}, "1h", "BUY")
+        self.assertEqual(result["strategy_fingerprint"], platform_app.strategy_lab.LAB_VERSION)
         self.assertTrue(result["reason"].startswith("AS AI ANALYST DIRECTIONAL:"))
         self.assertEqual(result["strategy_total"], 1)
 
