@@ -97,6 +97,7 @@ async def scan_telegram_market(market, interval_hours):
         except ImportError as exc: raise RuntimeError("حزمة Telethon غير مثبتة؛ أعد نشر المتطلبات") from exc
         client = TelegramClient(StringSession(os.environ["TELEGRAM_SESSION"]), int(os.environ["TELEGRAM_API_ID"]), os.environ["TELEGRAM_API_HASH"])
         signals, scanned, seen = [], 0, set()
+        mention_stats = {}
         cutoff = datetime.now(timezone.utc) - timedelta(hours=interval_hours)
         try:
             await client.connect()
@@ -110,17 +111,45 @@ async def scan_telegram_market(market, interval_hours):
                         if sent_at < cutoff: break
                         if not msg.message: continue
                         scanned += 1
-                        item = _extract(msg.message, channel, msg.id, sent_at)
-                        if item and _market_match(market, msg.message, item["symbol"]):
+                        text = msg.message
+                        # Count every ticker mention, including discussion posts without a complete trade setup.
+                        candidates = set(re.findall(r"(?<![A-Z0-9])\$?([A-Z]{2,12}(?:USDT|USDC|PERP)?)(?![A-Z0-9])", text.upper()))
+                        candidates.update(re.findall(r"(?<!\d)(\d{4})(?!\d)", text))
+                        for ticker in candidates:
+                            if not _market_match(market, text, ticker):
+                                continue
+                            stat = mention_stats.setdefault(ticker, {"mention_count":0,"channels":set(),"views":0,"forwards":0,"replies":0,"last_mentioned":sent_at.isoformat()})
+                            stat["mention_count"] += 1
+                            stat["channels"].add(channel)
+                            stat["views"] += int(getattr(msg,"views",0) or 0)
+                            stat["forwards"] += int(getattr(msg,"forwards",0) or 0)
+                            stat["replies"] += int(getattr(msg,"replies",0) or 0)
+                            if sent_at.isoformat() > stat["last_mentioned"]:
+                                stat["last_mentioned"] = sent_at.isoformat()
+                        item = _extract(text, channel, msg.id, sent_at)
+                        if item and _market_match(market, text, item["symbol"]):
                             key=(channel,msg.id)
                             if key not in seen: seen.add(key); signals.append(item)
                 except Exception: continue
         finally: await client.disconnect()
-        signals.sort(key=lambda x:x["published_at"],reverse=True)
+        for ticker, stat in mention_stats.items():
+            stat["channel_count"] = len(stat["channels"])
+            stat["channels"] = sorted(stat["channels"])
+            stat["popularity_score"] = round(stat["mention_count"]*10 + stat["channel_count"]*5 +
+                                               stat["views"]*0.001 + stat["forwards"]*0.5 + stat["replies"]*0.25, 2)
+        for signal in signals:
+            stats = mention_stats.get(signal["symbol"], {})
+            signal["popularity"] = stats or {"mention_count":1,"channel_count":1,"channels":[signal["source_channel"]],"views":0,"forwards":0,"replies":0,"popularity_score":10}
+        signals.sort(key=lambda x:(x["popularity"].get("popularity_score",0),x["popularity"].get("mention_count",0),x["published_at"]),reverse=True)
+        trending = sorted(
+            [{"symbol":ticker,**stat} for ticker,stat in mention_stats.items()],
+            key=lambda x:(x["popularity_score"],x["mention_count"],x["channel_count"]),reverse=True
+        )[:100]
         payload={"market":market,"source":"Telegram","provider":"Telegram channels only","data_status":"available",
-                 "scanned":scanned,"count":len(signals),"signals":signals[:100],"cached":False,"interval_hours":interval_hours,
-                 "channels":status["channels"],"message":"تم جلب توصيات القنوات" if signals else
-                 "لم نعثر على توصيات مكتملة الدخول والوقف والأهداف خلال الفترة المحددة"}
+                 "scanned":scanned,"count":len(signals),"signals":signals[:100],"trending":trending,"cached":False,"interval_hours":interval_hours,
+                 "channels":status["channels"],"ranking":"telegram_mentions_channels_engagement",
+                 "message":"تم ترتيب الرموز حسب كثافة ذكرها في قنوات تيليجرام" if trending else
+                 "لم نعثر على رموز متداولة في رسائل تيليجرام خلال الفترة المحددة"}
         con=_db()
         con.execute("INSERT INTO market_scans(market,scanned_at,interval_hours,payload) VALUES(?,?,?,?) "
                     "ON CONFLICT(market) DO UPDATE SET scanned_at=excluded.scanned_at, interval_hours=excluded.interval_hours, payload=excluded.payload",
