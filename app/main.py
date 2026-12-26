@@ -1,4 +1,5 @@
 import os
+import asyncio
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -55,3 +56,41 @@ async def signal(market:str,symbol:str,timeframe:str="1h"):
 
 @app.get("/api/telegram/status")
 async def telegram(): return telegram_status()
+
+
+@app.get("/api/scan/{market}")
+async def scan(market: str, timeframe: str = "1h", limit: int = 30):
+ if market not in MARKETS or timeframe not in TIMEFRAMES:
+  raise HTTPException(400, "Invalid market/timeframe")
+ limit = max(1, min(limit, 40))
+ try:
+  rows, provider, data_status = await ticker_snapshot(market)
+  if market == "options":
+   return {"market":market,"timeframe":timeframe,"provider":provider,"data_status":"not_connected","scanned":0,"count":0,"signals":[],"message":"مصدر بيانات الأوبشن غير مربوط"}
+  # Scan the most liquid symbols first; never fabricate a trade when data is missing.
+  if market in ("crypto_spot","crypto_futures"):
+   symbols = [x["symbol"] for x in rows[:limit]]
+  else:
+   symbols = [x["symbol"] for x in rows[:limit]]
+  sem = asyncio.Semaphore(6)
+  async def inspect(symbol):
+   async with sem:
+    try:
+     if market in ("crypto_spot","crypto_futures"):
+      candles = await binance_klines(symbol,timeframe,market=="crypto_futures",300)
+     else:
+      candles = await asyncio.to_thread(history,symbol,timeframe)
+     result = analyze(candles)
+     return {"symbol":symbol,"candles":len(candles),"result":result}
+    except Exception as exc:
+     return {"symbol":symbol,"candles":0,"result":{"status":"unavailable","reason":str(exc)[:120]}}
+  checked = await asyncio.gather(*(inspect(s) for s in symbols))
+  signals = [x for x in checked if x["result"].get("status") == "candidate"]
+  signals.sort(key=lambda x: x["result"].get("risk_reward",0),reverse=True)
+  reasons = {}
+  for item in checked:
+   status = item["result"].get("status","unknown")
+   reasons[status] = reasons.get(status,0)+1
+  return {"market":market,"timeframe":timeframe,"provider":provider,"data_status":data_status,"scanned":len(checked),"count":len(signals),"signals":signals,"reasons":reasons,"message":"لا توجد فرصة مطابقة للشروط حاليًا" if not signals else "تم العثور على فرص مطابقة للشروط"}
+ except Exception as exc:
+  return JSONResponse(status_code=503,content={"market":market,"timeframe":timeframe,"data_status":"unavailable","scanned":0,"count":0,"signals":[],"error":str(exc)[:200]})
