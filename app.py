@@ -931,7 +931,7 @@ def strategy_engine_for_market(market):
     return as_ai_analyst_strategy
 
 def strategy_engine_name(market):
-    return "STP MILLION STRATEGY LAB"
+    return as_ai_analyst_strategy.STRATEGY_NAME
 @app.get("/api/strategy-status")
 def strategy_status_summary():
     active_current=Trade.query.filter(
