@@ -30,19 +30,17 @@ class ScanDiagnosticsTests(unittest.TestCase):
         self.assertEqual(short["_candles_received"], 12)
 
     def test_build_signal_uses_timeframe_specific_history_requirement(self):
-        monthly_rows=[[i, 100, 101, 99, 100, 10] for i in range(47)]
+        monthly_rows=[[i, 100, 101, 99, 100, 10] for i in range(120)]
         with patch.object(platform_app, "klines", return_value=monthly_rows), patch.object(
-            platform_app.breakout_50_strategy, "analyze", return_value=None
+            platform_app.strategy_lab, "analyze", return_value=None
         ) as analyze:
-            result=platform_app.build_signal("alpha", {"symbol":"ALPHAUSDT"}, "1M")
+            result=platform_app.build_signal("alpha", {"symbol":"ALPHAUSDT"}, "1M", "BUY")
         self.assertNotIn("_data_incomplete", result)
         self.assertTrue(result["_strategy_rejected"])
         analyze.assert_called_once()
-        self.assertEqual(analyze.call_args.args[:2], ("alpha", "ALPHAUSDT"))
-        self.assertEqual(analyze.call_args.kwargs["timeframe"], "1M")
-        self.assertIn("diagnostics", analyze.call_args.kwargs)
-        self.assertNotIn("higher_timeframe_rows", analyze.call_args.kwargs)
-        self.assertIn("microstructure", analyze.call_args.kwargs)
+        self.assertEqual(analyze.call_args.args[:5], ("alpha", "ALPHAUSDT", monthly_rows, "1M", "BUY"))
+        self.assertIsNone(analyze.call_args.kwargs["higher_timeframe_rows"])
+        self.assertIsNone(analyze.call_args.kwargs["performance"])
 
     def test_scan_failure_samples_are_bounded_and_counted(self):
         stats = {"15m": {"failure_reasons": {}, "failure_samples": []}}
@@ -127,11 +125,11 @@ class ScanDiagnosticsTests(unittest.TestCase):
             {"symbol": "SHORT", "side": "SELL", "timeframe": "15m"},
         ]
         aligned, rejected = platform_app.align_signals_with_market_bias(signals, "SELL")
-        self.assertEqual([signal["symbol"] for signal in aligned], ["LONG", "SHORT"])
-        self.assertEqual(rejected, 0)
+        self.assertEqual([signal["symbol"] for signal in aligned], ["SHORT"])
+        self.assertEqual(rejected, 1)
         neutral, neutral_rejected = platform_app.align_signals_with_market_bias(signals, None)
-        self.assertEqual(neutral, signals)
-        self.assertEqual(neutral_rejected, 0)
+        self.assertEqual(neutral, [])
+        self.assertEqual(neutral_rejected, 2)
 
     def test_legacy_market_signals_route_rejects_unknown_timeframe(self):
         response = platform_app.app.test_client().get(
@@ -140,7 +138,7 @@ class ScanDiagnosticsTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
 
     def test_build_signal_preserves_active_engine_fingerprint_and_name(self):
-        rows=[[i, 100, 101, 99, 100, 10] for i in range(46)]
+        rows=[[i, 100, 101, 99, 100, 10] for i in range(120)]
         engine_signal={
             "market":"futures","symbol":"BTCUSDT","side":"BUY",
             "entry":100.0,"stop":99.0,"tp1":101.0,"tp2":102.0,"tp3":103.0,
@@ -150,12 +148,12 @@ class ScanDiagnosticsTests(unittest.TestCase):
             "reason":"test setup",
         }
         with patch.object(platform_app, "klines", return_value=rows), patch.object(
-            platform_app.breakout_50_strategy, "analyze", return_value=engine_signal.copy()
+            platform_app.strategy_lab, "analyze", return_value=engine_signal.copy()
         ):
-            result=platform_app.build_signal("futures", {"symbol":"BTCUSDT"}, "15m")
-        expected=platform_app.breakout_50_strategy.STRATEGY_FINGERPRINT
+            result=platform_app.build_signal("futures", {"symbol":"BTCUSDT"}, "1h", "BUY")
+        expected=platform_app.strategy_lab.LAB_VERSION
         self.assertEqual(result["strategy_fingerprint"], expected)
-        self.assertEqual(result["strategy"], expected+"_FUTURES_15m")
+        self.assertEqual(result["strategy"], expected+"_FUTURES_1h")
         self.assertNotIn("STP_ICT_TREND_", result["strategy"])
         self.assertEqual(result["strategy_names"], ["CLOSED_CANDLE","LIQUIDITY_SWEEP"])
 

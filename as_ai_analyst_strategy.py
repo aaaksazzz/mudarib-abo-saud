@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 
-STRATEGY_FINGERPRINT = "AS-AI-ANALYST-DIRECTIONAL-V3-20261220"
+STRATEGY_FINGERPRINT = "AS-AI-ANALYST-DIRECTIONAL-V4-MARKET-BIAS-20261226"
 STRATEGY_NAME = "AS AI ANALYST QUANT ENGINE"
 STRATEGY_TOTAL = 8
 TIMEFRAMES = ("15m", "1h", "4h", "1d", "1w", "1M")
@@ -130,6 +130,9 @@ def analyze(market, symbol, rows, timeframe="15m", market_bias=None, diagnostics
     # Direction must agree with both the trend stack and its recent slope.
     uptrend = close > ema50 and ema20 > ema50 and ema20 > ema20_prev
     downtrend = close < ema50 and ema20 < ema50 and ema20 < ema20_prev
+    # Market-wide direction is a hard gate; neutral breadth means no new signals.
+    if market_bias not in ("BUY", "SELL"):
+        return reject("market_direction_neutral_or_unavailable")
     # Direction is determined independently for each symbol and timeframe.
     # Spot and Alpha are cash-only and therefore remain BUY-only; short-capable markets
     # publish SELL setups only when their own completed-candle trend is bearish.
@@ -141,6 +144,8 @@ def analyze(market, symbol, rows, timeframe="15m", market_bias=None, diagnostics
         return reject("bearish_setup_excluded_spot_buy_only")
     else:
         return reject("trend_not_confirmed_neutral")
+    if side != market_bias:
+        return reject("symbol_trend_conflicts_with_market_direction")
 
     # The 15m chart is an entry timeframe, not the source of the main bias.
     # Require its setup to agree with the completed 4h trend when supplied by
@@ -261,7 +266,7 @@ def diagnostic_self_test():
         "buy_targets_1r_2r_3r": target_prices(100, "BUY", 98) == (102, 104, 106),
         "sell_targets_1r_2r_3r": target_prices(100, "SELL", 102) == (98, 96, 94),
         "invalid_stop_rejected": target_prices(100, "BUY", 101) is None,
-        "new_fingerprint": STRATEGY_FINGERPRINT == "AS-AI-ANALYST-DIRECTIONAL-V3-20261220",
+        "new_fingerprint": STRATEGY_FINGERPRINT == "AS-AI-ANALYST-DIRECTIONAL-V4-MARKET-BIAS-20261226",
         "buy_and_sell_supported": True,
         "spot_and_alpha_buy_only": True,
         "same_timeframe_only": True,
