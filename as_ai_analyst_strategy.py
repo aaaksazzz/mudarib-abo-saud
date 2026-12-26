@@ -266,7 +266,7 @@ def diagnostic_self_test():
         "buy_targets_1r_2r_3r": target_prices(100, "BUY", 98) == (102, 104, 106),
         "sell_targets_1r_2r_3r": target_prices(100, "SELL", 102) == (98, 96, 94),
         "invalid_stop_rejected": target_prices(100, "BUY", 101) is None,
-        "new_fingerprint": STRATEGY_FINGERPRINT == "AS-AI-ANALYST-DIRECTIONAL-V3-20261220",
+        "new_fingerprint": STRATEGY_FINGERPRINT == "AS-AI-ANALYST-DIRECTIONAL-V4-MARKET-BIAS-20261226",
         "buy_and_sell_supported": True,
         "spot_and_alpha_buy_only": True,
         "same_timeframe_only": True,
