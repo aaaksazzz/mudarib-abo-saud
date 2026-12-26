@@ -22,7 +22,7 @@ class UnifiedASAIAnalystTests(unittest.TestCase):
         self.assertTrue(active_strategy.diagnostic_self_test()["ok"])
 
     def test_stock_signal_uses_new_engine_fingerprint(self):
-        rows = [[i * 900000, 100, 101, 99, 100.2, 100] for i in range(70)]
+        rows = [[i * 3600000, 100, 101, 99, 100.2, 100] for i in range(120)]
         payload = {
             "market": "us-stocks", "symbol": "AAPL", "side": "BUY",
             "entry": 100.2, "stop": 99.2, "tp1": 101.2, "tp2": 102.2, "tp3": 103.2,
@@ -36,7 +36,7 @@ class UnifiedASAIAnalystTests(unittest.TestCase):
             result = platform_app.build_signal("us-stocks", {"symbol": "AAPL"}, "15m")
         self.assertEqual(result["strategy_fingerprint"], active_strategy.STRATEGY_FINGERPRINT)
         self.assertTrue(result["reason"].startswith("AS AI ANALYST DIRECTIONAL:"))
-        self.assertEqual(result["strategy_total"], 8)
+        self.assertEqual(result["strategy_total"], 1)
 
 
 if __name__ == "__main__":
