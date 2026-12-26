@@ -105,7 +105,7 @@ async def scan_telegram_market(market, interval_hours):
             for channel in status["channels"]:
                 try:
                     entity = await client.get_entity(channel)
-                    async for msg in client.iter_messages(entity, limit=500):
+                    async for msg in client.iter_messages(entity, limit=None):
                         if not msg.date: continue
                         sent_at = msg.date.replace(tzinfo=timezone.utc) if msg.date.tzinfo is None else msg.date.astimezone(timezone.utc)
                         if sent_at < cutoff: break
@@ -146,7 +146,7 @@ async def scan_telegram_market(market, interval_hours):
             key=lambda x:(x["popularity_score"],x["mention_count"],x["channel_count"]),reverse=True
         )[:100]
         payload={"market":market,"source":"Telegram","provider":"Telegram channels only","data_status":"available",
-                 "scanned":scanned,"count":len(signals),"signals":signals[:100],"trending":trending,"cached":False,"interval_hours":interval_hours,
+                 "scanned":scanned,"count":len(signals),"signals":signals,"trending":trending,"cached":False,"interval_hours":interval_hours,
                  "channels":status["channels"],"ranking":"telegram_mentions_channels_engagement",
                  "message":"تم ترتيب الرموز حسب كثافة ذكرها في قنوات تيليجرام" if trending else
                  "لم نعثر على رموز متداولة في رسائل تيليجرام خلال الفترة المحددة"}
