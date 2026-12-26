@@ -931,7 +931,7 @@ def strategy_engine_for_market(market):
     return as_ai_analyst_strategy
 
 def strategy_engine_name(market):
-    return as_ai_analyst_strategy.STRATEGY_NAME
+    return "STP MILLION STRATEGY LAB"
 @app.get("/api/strategy-status")
 def strategy_status_summary():
     active_current=Trade.query.filter(
@@ -972,7 +972,7 @@ def as_ai_analyst_strategy_status():
         Trade.reason.like(strategy_reason_prefix(market)+"%")
     ).order_by(Trade.quote_volume.desc(),Trade.score.desc()).limit(18).all()
     return jsonify({"ok":True,"market":market,"engine":strategy_engine_name(market),
-                    "fingerprint":engine.STRATEGY_FINGERPRINT,
+                    "fingerprint":strategy_lab.LAB_VERSION,
                     "signals":[trade_json(x) for x in active],
                     "updated_at":iso(now),"manual_only":True})
 
