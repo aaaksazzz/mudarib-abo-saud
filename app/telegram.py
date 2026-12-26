@@ -144,7 +144,7 @@ async def scan_telegram_market(market, interval_hours):
         trending = sorted(
             [{"symbol":ticker,**stat} for ticker,stat in mention_stats.items()],
             key=lambda x:(x["popularity_score"],x["mention_count"],x["channel_count"]),reverse=True
-        )[:100]
+        )
         payload={"market":market,"source":"Telegram","provider":"Telegram channels only","data_status":"available",
                  "scanned":scanned,"count":len(signals),"signals":signals,"trending":trending,"cached":False,"interval_hours":interval_hours,
                  "channels":status["channels"],"ranking":"telegram_mentions_channels_engagement",

@@ -5,7 +5,7 @@ function render(d){
  const body=$("#rows"),status=$("#status"),trend=$("#trending");
  status.textContent="المصدر: تيليجرام فقط · الرسائل المفحوصة: "+(d.scanned??"—")+" · التوصيات: "+(d.count??0)+" · "+(d.message||"")+(d.cached?" · نتائج محفوظة":" · فحص جديد")+(d.next_scan_at?" · الفحص القادم: "+new Date(d.next_scan_at).toLocaleString("ar-SA"):"");
  const popular=d.trending||[];
- trend.innerHTML=popular.length?popular.slice(0,15).map((x,i)=>'<div class="trend-item"><b>'+(i+1)+'. '+x.symbol+'</b><span>'+x.mention_count+' ذكر</span><span>'+x.channel_count+' قناة</span><small>مشاهدات '+x.views+' · إعادة توجيه '+x.forwards+'</small></div>').join(""):'لا توجد بيانات كافية لترتيب الرموز';
+ trend.innerHTML=popular.length?popular.map((x,i)=>'<div class="trend-item"><b>'+(i+1)+'. '+x.symbol+'</b><span>'+x.mention_count+' ذكر</span><span>'+x.channel_count+' قناة</span><small>مشاهدات '+x.views+' · إعادة توجيه '+x.forwards+'</small></div>').join(""):'لا توجد بيانات كافية لترتيب الرموز';
  const signals=d.signals||[];
  body.innerHTML=signals.length?signals.map(x=>{const a=x.result||{},p=x.popularity||{};return '<tr><td><b>'+x.symbol+'</b><small>'+x.source_channel+' · ذُكر '+(p.mention_count||1)+' مرة في '+(p.channel_count||1)+' قناة</small></td><td class="'+(a.direction==="BUY"?"positive":"negative")+'">'+(a.direction==="BUY"?"شراء":"بيع")+'</td><td>'+a.entry+'</td><td>'+a.stop+'</td><td>'+(a.targets||[]).join(" / ")+'</td></tr>'}).join(""):'<tr><td colspan="5">'+(d.message||"لا توجد توصيات مكتملة من تيليجرام لهذا السوق")+'</td></tr>';
 }
