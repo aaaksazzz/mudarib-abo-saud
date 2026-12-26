@@ -1376,7 +1376,7 @@ def _run_market_scan_unlocked(market,force=False):
     persist_market_snapshot(market,universe,now)
     market_up=sum(1 for item in universe if item.get("change_pct",0)>0)
     market_down=sum(1 for item in universe if item.get("change_pct",0)<0)
-    market_bias="BUY" if market_up>market_down else "SELL" if market_down>market_up else None
+    market_bias="BUY" if market_up>market_down else "SELL" if market_down>market_up else "NEUTRAL"
     # Update outcomes first, then keep the previous signal batch visible until
     # this scan has successfully analysed enough fresh candles.
     update_trade_outcomes(market,universe)
