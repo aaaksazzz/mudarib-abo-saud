@@ -113,8 +113,8 @@ async def scan_telegram_market(market, interval_hours):
                         scanned += 1
                         text = msg.message
                         # Count every ticker mention, including discussion posts without a complete trade setup.
-                        candidates = set(re.findall(r"(?<![A-Z0-9])\\$?([A-Z]{2,12}(?:USDT|USDC|PERP)?)(?![A-Z0-9])", text.upper()))
-                        candidates.update(re.findall(r"(?<!\\d)(\\d{4})(?!\\d)", text))
+                        candidates = set(re.findall(r"(?<![A-Z0-9])\$?([A-Z]{2,12}(?:USDT|USDC|PERP)?)(?![A-Z0-9])", text.upper()))
+                        candidates.update(re.findall(r"(?<!\d)(\d{4})(?!\d)", text))
                         for ticker in candidates:
                             if not _market_match(market, text, ticker):
                                 continue
