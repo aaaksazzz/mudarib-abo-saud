@@ -30,7 +30,7 @@ def _market_match(market, text, symbol):
     s = (symbol or "").upper()
     if market in ("crypto_spot", "crypto_futures"):
         crypto = bool(re.search(r"(USDT|USDC|BTC|ETH|BINANCE|CRYPTO|كريبتو|عملات رقمية)", s+" "+t))
-        futures = bool(re.search(r"(FUTURES|PERP|PERPETUAL|LEVERAGE|\\b[0-9]{1,3}X\\b|فيوتشر|عقود|رافعة)", t+" "+s))
+        futures = bool(re.search(r"(FUTURES|PERP|PERPETUAL|LEVERAGE|\b[0-9]{1,3}X\b|فيوتشر|عقود|رافعة)", t+" "+s))
         spot = bool(re.search(r"(SPOT|فوري)", t))
         return crypto and (futures if market == "crypto_futures" else (spot or not futures))
     if market == "us_stocks":
@@ -47,7 +47,7 @@ def _market_match(market, text, symbol):
 
 def _extract(text, channel, msg_id, sent_at):
     clean = text.replace(",", "")
-    sym = re.search(r"(?:\$|\b(?:SYMBOL|TICKER|الرمز|السهم)\s*[:=]?\s*)([A-Z0-9]{2,15}(?:[/_-][A-Z0-9]{2,8})?)", clean, re.I)
+    sym = re.search(r"(?:\$|\b(?:SYMBOL|TICKER|الرمز|السهم)\s*[:=]?\s*)([A-Z0-9!]{2,15}(?:[/_-][A-Z0-9]{2,8})?)", clean, re.I)
     if not sym:
         sym = re.search(r"\b([A-Z]{2,8}(?:USDT|USDC|USD|PERP))\b", clean)
     symbol = sym.group(1).upper() if sym else ""
