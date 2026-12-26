@@ -29,9 +29,12 @@ def _market_match(market, text, symbol):
     t = text.upper()
     s = (symbol or "").upper()
     if market in ("crypto_spot", "crypto_futures"):
-        return bool(re.search(r"(USDT|USDC|BTC|ETH|BINANCE|CRYPTO|كريبتو|عملات رقمية|فيوتشر كريبتو)", s+" "+t))
+        crypto = bool(re.search(r"(USDT|USDC|BTC|ETH|BINANCE|CRYPTO|كريبتو|عملات رقمية)", s+" "+t))
+        futures = bool(re.search(r"(FUTURES|PERP|PERPETUAL|LEVERAGE|\\b[0-9]{1,3}X\\b|فيوتشر|عقود|رافعة)", t+" "+s))
+        spot = bool(re.search(r"(SPOT|فوري)", t))
+        return crypto and (futures if market == "crypto_futures" else (spot or not futures))
     if market == "us_stocks":
-        return bool(re.search(r"(NASDAQ|NYSE|STOCK|SHARES|EQUITY|أسهم أمريكية|السهم الأمريكي)", t))
+        return bool(re.search(r"(NASDAQ|NYSE|STOCK|SHARES|EQUITY|أسهم أمريكية|السهم الأمريكي)", t) or re.fullmatch(r"[A-Z]{1,5}", s))
     if market == "saudi":
         return bool(re.search(r"(TADAWUL|SAUDI|السوق السعودي|تاسي|تداول السعودية|\b\d{4}\b)", t+" "+s))
     if market == "us_futures":
