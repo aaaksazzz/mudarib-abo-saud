@@ -178,7 +178,13 @@ def _metrics(outcomes):
             "profit_factor": pf, "expectancy_r": expectancy, "max_drawdown_r": drawdown}
 
 
-def analyze(market, symbol, rows, timeframe, market_bias, budget=EVALUATION_BUDGET):
+def _strategy_name(cfg):
+    return (f"GENOME_EMA{cfg['fast']}_{cfg['slow']}_RSI{cfg['rsi_long']}_{cfg['rsi_short']}_"
+            f"{cfg['trigger'].upper()}_{cfg['breakout']}_ATR{cfg['stop_atr']}_TP{cfg['tp3_r']}R")
+
+
+def analyze(market, symbol, rows, timeframe, market_bias, budget=EVALUATION_BUDGET,
+            higher_timeframe_rows=None, performance=None):
     """Find a current setup only when a candidate survives chronological holdout."""
     if market_bias not in ("BUY", "SELL"):
         return None
@@ -187,6 +193,19 @@ def analyze(market, symbol, rows, timeframe, market_bias, budget=EVALUATION_BUDG
     if len(bars) < 100:
         return None
     features = _features(bars)
+    if timeframe == "15m":
+        higher = engine._bars(higher_timeframe_rows)
+        if len(higher) < engine.FRAME_PROFILES["4h"]["min_bars"]:
+            return None
+        higher_closes = [bar["close"] for bar in higher]
+        higher_fast = engine._ema(higher_closes, 20)
+        higher_slow = engine._ema(higher_closes, 50)
+        higher_up = higher_closes[-1] > higher_slow[-1] and higher_fast[-1] > higher_slow[-1] and higher_fast[-1] > higher_fast[-6]
+        higher_down = higher_closes[-1] < higher_slow[-1] and higher_fast[-1] < higher_slow[-1] and higher_fast[-1] < higher_fast[-6]
+        higher_bias = "BUY" if higher_up else "SELL" if higher_down and market in ("futures", "us-stocks", "us-contracts", "saudi", "forex") else None
+        if higher_bias != market_bias:
+            return None
+    performance = performance or {}
     split = int(len(bars) * .65)
     max_risk_pct = engine.FRAME_PROFILES[timeframe]["max_risk_pct"]
     best = None
@@ -203,9 +222,19 @@ def analyze(market, symbol, rows, timeframe, market_bias, budget=EVALUATION_BUDG
         side = _entry_side(len(bars) - 1, bars, cfg, features, market, market_bias)
         if side != market_bias:
             continue
-        rank = vm["expectancy_r"] * min(vm["profit_factor"], 4) * math.sqrt(vm["trades"])
+        name = _strategy_name(cfg)
+        prior = performance.get(f"{market}|{timeframe}|{name}", {})
+        prior_trades = int(prior.get("trades", 0) or 0)
+        prior_mean = float(prior.get("avg_r", 0) or 0)
+        if prior_trades >= 5 and prior_mean < -0.15:
+            continue
+        weight = min(prior_trades, 20)
+        adjusted_expectancy = (vm["expectancy_r"] * vm["trades"] + prior_mean * weight) / (vm["trades"] + weight)
+        rank = adjusted_expectancy * min(vm["profit_factor"], 4) * math.sqrt(vm["trades"])
         if best is None or rank > best["rank"]:
-            best = {"cfg": cfg, "train": tm, "validation": vm, "rank": rank}
+            best = {"cfg": cfg, "train": tm, "validation": vm, "rank": rank,
+                    "prior": {"trades": prior_trades, "avg_r": prior_mean},
+                    "adjusted_expectancy_r": adjusted_expectancy}
     if best is None:
         return None
     cfg = best["cfg"]
@@ -225,8 +254,7 @@ def analyze(market, symbol, rows, timeframe, market_bias, budget=EVALUATION_BUDG
     vm = best["validation"]
     score = min(99.0, max(72.0, 60 + vm["expectancy_r"] * 12 +
                          min(vm["profit_factor"], 4) * 5 + vm["win_rate"] * 10))
-    name = (f"GENOME_EMA{cfg['fast']}_{cfg['slow']}_RSI{cfg['rsi_long']}_{cfg['rsi_short']}_"
-            f"{cfg['trigger'].upper()}_{cfg['breakout']}_ATR{cfg['stop_atr']}_TP{cfg['tp3_r']}R")
+    name = _strategy_name(cfg)
     return {
         "market": market, "symbol": str(symbol), "side": market_bias,
         "entry": entry, "stop": stop, "tp1": targets[0], "tp2": targets[1], "tp3": targets[2],
@@ -246,7 +274,8 @@ def analyze(market, symbol, rows, timeframe, market_bias, budget=EVALUATION_BUDG
         "strategy_fingerprint": LAB_VERSION, "session_mode": "ALL_HOURS",
         "strategy_mode": "WALK_FORWARD_OPTIMIZED_GENOME",
         "strategy_lab": {"candidate_space": CANDIDATE_SPACE, "evaluated": len(generate_candidates(symbol, timeframe, budget)),
-                         "validation": vm, "training": best["train"], "selected": name},
+                         "validation": vm, "training": best["train"], "prior_paper_results": best["prior"],
+                         "adjusted_expectancy_r": round(best["adjusted_expectancy_r"], 4), "selected": name},
         "reason": f"{LAB_VERSION}: {name}; holdout expectancy={vm['expectancy_r']:.2f}R, PF={vm['profit_factor']:.2f}.",
         "setup_quality_label": "walk_forward_metrics_not_win_probability",
     }
