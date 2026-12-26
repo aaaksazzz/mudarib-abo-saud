@@ -1058,7 +1058,7 @@ def build_signal(market,item,timeframe,market_bias=None,strategy_performance=Non
     setup["signal_timeframe"]=timeframe
     setup["strategy_fingerprint"]=strategy_lab.LAB_VERSION
     setup["strategy"]=strategy_lab.LAB_VERSION+"_"+market.upper()+"_"+timeframe
-    setup["strategy_names"]=list(setup.get("strategy_names") or [])
+    setup["strategy_names"]=list(setup.get("strategy_names") or setup.get("confirmations") or [])
     setup["strategy_count"]=len(setup["strategy_names"])
     setup["strategy_total"]=1
     setup["reason"]=strategy_reason_prefix(market)+" "+timeframe+"; "+setup.get("reason","")
