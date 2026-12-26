@@ -34,7 +34,7 @@ class ASAIAnalystStrategyTests(unittest.TestCase):
         self.assertEqual(set(strategy.FRAME_PROFILES), set(strategy.TIMEFRAMES))
 
     def test_trend_pullback_can_publish_confirmed_buy(self):
-        result = strategy.analyze("futures", "BTCUSDT", self._rising_market(), "15m")
+        result = strategy.analyze("futures", "BTCUSDT", self._rising_market(), "15m", market_bias="BUY")
         self.assertIsNotNone(result)
         self.assertEqual(result["side"], "BUY")
         self.assertGreaterEqual(result["score"], 72)
@@ -84,7 +84,7 @@ class ASAIAnalystStrategyTests(unittest.TestCase):
                 high = ema20 - 0.03
                 volume = 160
             rows.append([i * 900000, op, high, low, close, volume])
-        result = strategy.analyze("futures", "ETHUSDT", rows, "15m")
+        result = strategy.analyze("futures", "ETHUSDT", rows, "15m", market_bias="SELL")
         self.assertIsNotNone(result)
         self.assertEqual(result["side"], "SELL")
         self.assertEqual(result["signal_label"], "بيع قوي")
@@ -116,6 +116,20 @@ class ASAIAnalystStrategyTests(unittest.TestCase):
         result = strategy.diagnostic_self_test()
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["strategy_mode"], "DIRECTIONAL_TREND_PULLBACK_BREAKOUT")
+
+    def test_strategy_lab_has_multi_million_search_space_and_bounded_sample(self):
+        import strategy_lab
+        self.assertGreater(strategy_lab.CANDIDATE_SPACE, 1_000_000)
+        first = strategy_lab.generate_candidates("BTCUSDT", "15m", 32)
+        second = strategy_lab.generate_candidates("BTCUSDT", "15m", 32)
+        self.assertEqual(first, second)
+        self.assertLessEqual(len(first), 32)
+        self.assertTrue(all(item["fast"] < item["slow"] for item in first))
+
+    def test_strategy_lab_rejects_neutral_market(self):
+        import strategy_lab
+        rows = [[i * 900000, 100, 101, 99, 100, 100] for i in range(150)]
+        self.assertIsNone(strategy_lab.analyze("futures", "BTCUSDT", rows, "15m", "NEUTRAL"))
 
 
 if __name__ == "__main__":
