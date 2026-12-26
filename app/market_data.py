@@ -1,12 +1,15 @@
-import httpx, yfinance as yf
+import asyncio
+import httpx
+import yfinance as yf
 from .universe import MARKETS, TIMEFRAMES
 
 BINANCE="https://api.binance.com"
 FAPI="https://fapi.binance.com"
+YAHOO_CHART="https://query1.finance.yahoo.com/v8/finance/chart/{}"
 
 async def binance_symbols(futures=False):
- url=(FAPI if futures else BINANCE)+"/fapi/v1/exchangeInfo" if futures else BINANCE+"/api/v3/exchangeInfo"
- async with httpx.AsyncClient(timeout=15) as c:
+ url=(FAPI+"/fapi/v1/exchangeInfo") if futures else (BINANCE+"/api/v3/exchangeInfo")
+ async with httpx.AsyncClient(timeout=20) as c:
   r=await c.get(url); r.raise_for_status(); data=r.json()
  return [x["symbol"] for x in data.get("symbols",[]) if x.get("status")=="TRADING" and x.get("quoteAsset")=="USDT" and (not futures or x.get("contractType")=="PERPETUAL") and not any(k in x["symbol"] for k in ["UPUSDT","DOWNUSDT","BULLUSDT","BEARUSDT"])]
 
@@ -21,26 +24,47 @@ def history(symbol, timeframe="1h", period=None):
 async def binance_klines(symbol, timeframe="1h", futures=False, limit=300):
  endpoint=FAPI+"/fapi/v1/klines" if futures else BINANCE+"/api/v3/klines"
  interval={"15m":"15m","1h":"1h","4h":"4h","1d":"1d","1w":"1w","1M":"1M"}.get(timeframe,"1h")
- async with httpx.AsyncClient(timeout=15) as c:
+ async with httpx.AsyncClient(timeout=20) as c:
   r=await c.get(endpoint,params={"symbol":symbol,"interval":interval,"limit":limit}); r.raise_for_status()
  return [{"time":int(x[0]/1000),"open":float(x[1]),"high":float(x[2]),"low":float(x[3]),"close":float(x[4]),"volume":float(x[5])} for x in r.json()]
+
+async def _yahoo_quote(client, symbol):
+ url=YAHOO_CHART.format(symbol)
+ try:
+  response=await client.get(url,params={"range":"5d","interval":"1d"},headers={"User-Agent":"Mozilla/5.0 STP Market Research"})
+  response.raise_for_status()
+  payload=response.json().get("chart",{})
+  if payload.get("error"): return None
+  result=(payload.get("result") or [None])[0]
+  if not result: return None
+  meta=result.get("meta",{})
+  quote=(result.get("indicators",{}).get("quote") or [{}])[0]
+  closes=[x for x in (quote.get("close") or []) if x is not None]
+  price=float(meta.get("regularMarketPrice") or (closes[-1] if closes else 0) or 0)
+  previous=float(meta.get("chartPreviousClose") or meta.get("previousClose") or 0)
+  if price<=0: return None
+  volume=(quote.get("volume") or [])
+  latest_volume=next((float(x) for x in reversed(volume) if x is not None),None)
+  return {"symbol":symbol,"price":price,"change_pct":((price/previous)-1)*100 if previous>0 else None,"quote_volume":latest_volume}
+ except Exception:
+  return None
 
 async def ticker_snapshot(market):
  cfg=MARKETS[market]
  if market in ("crypto_spot","crypto_futures"):
-  symbols=await binance_symbols(market=="crypto_futures")
-  endpoint=(FAPI if market=="crypto_futures" else BINANCE)+("/fapi/v1/ticker/24hr" if market=="crypto_futures" else "/api/v3/ticker/24hr")
-  async with httpx.AsyncClient(timeout=20) as c:
+  futures=market=="crypto_futures"
+  symbols=await binance_symbols(futures)
+  endpoint=(FAPI if futures else BINANCE)+("/fapi/v1/ticker/24hr" if futures else "/api/v3/ticker/24hr")
+  async with httpx.AsyncClient(timeout=25) as c:
    r=await c.get(endpoint); r.raise_for_status(); rows=r.json()
   allowed=set(symbols)
   out=[{"symbol":x["symbol"],"price":float(x["lastPrice"]),"change_pct":float(x["priceChangePercent"]),"quote_volume":float(x["quoteVolume"])} for x in rows if x["symbol"] in allowed and float(x["quoteVolume"])>0]
   return sorted(out,key=lambda x:x["quote_volume"],reverse=True), "Binance public REST", "live"
- out=[]
- for s in cfg["symbols"]:
-  try:
-   t=yf.Ticker(s).fast_info
-   price=float(t.get("last_price") or 0)
-   prev=float(t.get("previous_close") or 0)
-   if price>0: out.append({"symbol":s,"price":price,"change_pct":((price/prev)-1)*100 if prev else None,"quote_volume":None})
-  except Exception: continue
- return out,cfg["provider"],"best_effort"
+ if market=="options":
+  return [],cfg["provider"],"not_connected"
+ symbols=cfg["symbols"]
+ limits=httpx.Limits(max_connections=12,max_keepalive_connections=8)
+ async with httpx.AsyncClient(timeout=15,limits=limits,follow_redirects=True) as client:
+  results=await asyncio.gather(*[_yahoo_quote(client,s) for s in symbols])
+ out=[x for x in results if x]
+ return out,cfg["provider"],("live" if len(out)==len(symbols) else "partial" if out else "unavailable")
