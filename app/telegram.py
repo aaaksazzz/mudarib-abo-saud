@@ -33,7 +33,7 @@ def _market_match(market, text, symbol):
     if market == "us_stocks":
         return bool(re.search(r"(NASDAQ|NYSE|STOCK|SHARES|EQUITY|أسهم أمريكية|السهم الأمريكي)", t))
     if market == "saudi":
-        return bool(re.search(r"(TADAWUL|SAUDI|السوق السعودي|تاسي|تداول السعودية|\\b\\d{4}\\b)", t+" "+s))
+        return bool(re.search(r"(TADAWUL|SAUDI|السوق السعودي|تاسي|تداول السعودية|\b\d{4}\b)", t+" "+s))
     if market == "us_futures":
         return bool(re.search(r"(CME|COMEX|NYMEX|ES1!?|NQ1!?|YM1!?|RTY1!?|CL1!?|GC1!?|SI1!?|US FUTURES|عقود أمريكية)", t+" "+s))
     if market == "forex_metals":
@@ -44,13 +44,13 @@ def _market_match(market, text, symbol):
 
 def _extract(text, channel, msg_id, sent_at):
     clean = text.replace(",", "")
-    sym = re.search(r"(?:\\$|\\b(?:SYMBOL|TICKER|الرمز|السهم)\\s*[:=]?\\s*)([A-Z0-9]{2,15}(?:[/_-][A-Z0-9]{2,8})?)", clean, re.I)
+    sym = re.search(r"(?:\$|\b(?:SYMBOL|TICKER|الرمز|السهم)\s*[:=]?\s*)([A-Z0-9]{2,15}(?:[/_-][A-Z0-9]{2,8})?)", clean, re.I)
     if not sym:
-        sym = re.search(r"\\b([A-Z]{2,8}(?:USDT|USDC|USD|PERP))\\b", clean)
+        sym = re.search(r"\b([A-Z]{2,8}(?:USDT|USDC|USD|PERP))\b", clean)
     symbol = sym.group(1).upper() if sym else ""
     upper = clean.upper()
-    if re.search(r"\\b(SELL|SHORT)\\b|بيع|هبوط|شورت", upper, re.I): direction = "SELL"
-    elif re.search(r"\\b(BUY|LONG)\\b|شراء|صعود|لونغ", upper, re.I): direction = "BUY"
+    if re.search(r"\b(SELL|SHORT)\b|بيع|هبوط|شورت", upper, re.I): direction = "SELL"
+    elif re.search(r"\b(BUY|LONG)\b|شراء|صعود|لونغ", upper, re.I): direction = "BUY"
     else: return None
     def price(patterns):
         for pattern in patterns:
@@ -59,15 +59,15 @@ def _extract(text, channel, msg_id, sent_at):
                 try: return float(m.group(1))
                 except (ValueError, TypeError): pass
         return None
-    entry = price([r"(?:ENTRY|ENTER|دخول|منطقة الدخول)\\s*[:=@-]?\\s*([0-9]+(?:\\.[0-9]+)?)",
-                   r"(?:BUY|SELL|LONG|SHORT)\\s*(?:ZONE|AREA)?\\s*[:=@-]\\s*([0-9]+(?:\\.[0-9]+)?)"])
-    stop = price([r"(?:STOP(?:\\s*LOSS)?|SL|وقف(?:\\s*الخسارة)?)\\s*[:=@-]?\\s*([0-9]+(?:\\.[0-9]+)?)"])
+    entry = price([r"(?:ENTRY|ENTER|دخول|منطقة الدخول)\s*[:=@-]?\s*([0-9]+(?:\.[0-9]+)?)",
+                   r"(?:BUY|SELL|LONG|SHORT)\s*(?:ZONE|AREA)?\s*[:=@-]\s*([0-9]+(?:\.[0-9]+)?)"])
+    stop = price([r"(?:STOP(?:\s*LOSS)?|SL|وقف(?:\s*الخسارة)?)\s*[:=@-]?\s*([0-9]+(?:\.[0-9]+)?)"])
     targets = []
     for n in (1,2,3):
-        v = price([r"(?:TP\\s*"+str(n)+r"|TARGET\\s*"+str(n)+r"|الهدف\\s*"+str(n)+r")\\s*[:=@-]?\\s*([0-9]+(?:\\.[0-9]+)?)"])
+        v = price([r"(?:TP\s*"+str(n)+r"|TARGET\s*"+str(n)+r"|الهدف\s*"+str(n)+r")\s*[:=@-]?\s*([0-9]+(?:\.[0-9]+)?)"])
         if v is not None: targets.append(v)
     if entry is None or stop is None or not targets or not symbol: return None
-    tf = re.search(r"\\b(15M|30M|1H|2H|4H|1D|1W|1M)\\b", upper)
+    tf = re.search(r"\b(15M|30M|1H|2H|4H|1D|1W|1M)\b", upper)
     return {"symbol":symbol,"result":{"status":"candidate","direction":direction,"entry":entry,"stop":stop,
             "targets":targets,"timeframe":tf.group(1).lower() if tf else "غير محدد"},
             "source_channel":channel,"message_id":msg_id,"published_at":sent_at.isoformat()}
