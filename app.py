@@ -136,6 +136,15 @@ class Trade(db.Model):
     change_15m_pct=db.Column(db.Float)
     quote_volume=db.Column(db.Float,nullable=False,default=0)
 
+class StrategyLabOutcome(db.Model):
+    id=db.Column(db.Integer, primary_key=True)
+    trade_id=db.Column(db.Integer, nullable=False, unique=True, index=True)
+    market=db.Column(db.String(30), nullable=False, index=True)
+    timeframe=db.Column(db.String(10), nullable=False, index=True)
+    strategy_name=db.Column(db.String(255), nullable=False, index=True)
+    outcome_r=db.Column(db.Float, nullable=False)
+    created_at=db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), index=True)
+
 def trade_json(trade):
     """Stable public journal shape for historical paper-trade records."""
     return {
@@ -488,7 +497,7 @@ def strategy_status():
     ready=bool(diagnostic.get("ok"))
     return jsonify({
         "ok":ready,
-        "engine":"AS AI ANALYST QUANT ENGINE",
+        "engine":"STP MILLION STRATEGY LAB",
         "strategy_fingerprint":STRATEGY_FINGERPRINT,
         "strategy_ready":ready,
         "strategy_checks":diagnostic.get("checks",{}),
@@ -922,7 +931,7 @@ def strategy_engine_for_market(market):
     return as_ai_analyst_strategy
 
 def strategy_engine_name(market):
-    return "AS AI ANALYST QUANT ENGINE"
+    return "STP MILLION STRATEGY LAB"
 @app.get("/api/strategy-status")
 def strategy_status_summary():
     active_current=Trade.query.filter(
@@ -1015,7 +1024,7 @@ def record_scan_failure(frame_stats,frame,item,code):
                         "timeframe":frame,"reason":code})
 
 
-def build_signal(market,item,timeframe,market_bias=None):
+def build_signal(market,item,timeframe,market_bias=None,strategy_performance=None):
     """Build a signal only from a walk-forward-validated strategy genome."""
     symbol=item["symbol"]
     rows=klines(market,symbol,timeframe,250)
@@ -1027,8 +1036,19 @@ def build_signal(market,item,timeframe,market_bias=None):
                 else "insufficient_history")
         return {"_data_incomplete":True,"_candles_received":received,
                 "_diagnostic_code":reason}
+    higher_timeframe_rows=None
+    if timeframe=="15m":
+        try:
+            higher_timeframe_rows=klines(market,symbol,"4h",250)
+        except Exception:
+            higher_timeframe_rows=[]
+        if not isinstance(higher_timeframe_rows,list) or len(higher_timeframe_rows)<100:
+            return {"_data_incomplete":True,"_candles_received":0,
+                    "_diagnostic_code":"higher_timeframe_4h_history_incomplete"}
     try:
-        setup=strategy_lab.analyze(market,symbol,rows,timeframe,market_bias)
+        setup=strategy_lab.analyze(market,symbol,rows,timeframe,market_bias,
+                                   higher_timeframe_rows=higher_timeframe_rows,
+                                   performance=strategy_performance)
     except Exception:
         app.logger.exception("STP strategy lab failed: %s %s %s",market,symbol,timeframe)
         return {"_strategy_rejected":True,"_strategy_rejection_reasons":{"strategy_lab_error":1}}
@@ -1119,15 +1139,46 @@ def filter_fresh_signals(signals, universe, now=None):
     return accepted,{"rejected_stale_candle":rejected_old,"rejected_late_price":rejected_moved}
 
 
+def record_strategy_lab_outcome(trade,status):
+    terminal={"stopped","stopped_after_tp1","stopped_after_tp2","tp3_hit","expired"}
+    if status not in terminal or StrategyLabOutcome.query.filter_by(trade_id=trade.id).first():
+        return False
+    match=re.search(r"(GENOME_[A-Z0-9_.]+)",trade.reason or "")
+    if not match:
+        return False
+    risk=abs(float(trade.entry or 0)-float(trade.stop or 0))
+    if risk<=0:
+        return False
+    if status=="tp3_hit":
+        outcome=abs(float(trade.tp3)-float(trade.entry))/risk
+    elif status=="stopped_after_tp2":
+        outcome=2.0/3.0
+    elif status=="stopped_after_tp1":
+        outcome=-1.0/3.0
+    elif status=="stopped":
+        outcome=-1.0
+    else:
+        risk_pct=risk/float(trade.entry)*100 if trade.entry else 0
+        outcome=float(trade.result_pct or 0)/risk_pct if risk_pct>0 else 0.0
+    if not math.isfinite(outcome):
+        return False
+    db.session.add(StrategyLabOutcome(trade_id=trade.id,market=trade.market,
+        timeframe=trade.timeframe,strategy_name=match.group(1),outcome_r=outcome))
+    return True
+
+
 def expire_stale_trades(market=None):
     now=utcnow()
     query=Trade.query.filter(Trade.status.in_(OPEN_TRADE_STATUSES),Trade.expires_at<=now)
     if market:
         query=query.filter(Trade.market==market)
-    changed=query.update({"status":"expired"},synchronize_session=False)
-    if changed:
+    trades=query.all()
+    for trade in trades:
+        trade.status="expired"
+        record_strategy_lab_outcome(trade,"expired")
+    if trades:
         db.session.commit()
-    return changed
+    return len(trades)
 
 def evaluate_trade_outcome_from_bars(trade,rows,now_ms=None):
     """Replay completed OHLC bars using the trade's own timeframe."""
@@ -1233,6 +1284,7 @@ def update_trade_outcomes(market,tickers):
             elif tp1_hit and previous=="active":
                 status="tp1_hit"
         trade.status=status
+        record_strategy_lab_outcome(trade,status)
         if trade.status!=previous:
             changed+=1
     db.session.commit()
@@ -1381,6 +1433,16 @@ def _run_market_scan_unlocked(market,force=False):
     candidates,next_cursor,scan_offset=select_scan_candidates(universe,cursor,80)
     for index,item in enumerate(candidates):
         item["include_microstructure"]=(market in ("spot","futures") and index<12)
+    performance_rows=db.session.query(
+        StrategyLabOutcome.timeframe,StrategyLabOutcome.strategy_name,
+        func.count(StrategyLabOutcome.id),func.avg(StrategyLabOutcome.outcome_r)
+    ).filter(StrategyLabOutcome.market==market).group_by(
+        StrategyLabOutcome.timeframe,StrategyLabOutcome.strategy_name
+    ).all()
+    strategy_performance={
+        f"{market}|{frame}|{name}":{"trades":int(count),"avg_r":float(avg_r or 0)}
+        for frame,name,count,avg_r in performance_rows
+    }
     found=[]
     completed=0
     failed=0
@@ -1388,7 +1450,7 @@ def _run_market_scan_unlocked(market,force=False):
         frame_stats={frame:{"completed":0,"failed":0,"matches":0,
                               "failure_reasons":{},"failure_samples":[],
                               "strategy_rejections":{}} for frame in frames_to_scan}
-        futures={pool.submit(build_signal,market,item,frame,market_bias):(item,frame) for item in candidates for frame in frames_to_scan}
+        futures={pool.submit(build_signal,market,item,frame,market_bias,strategy_performance):(item,frame) for item in candidates for frame in frames_to_scan}
         for future in as_completed(futures):
             item,frame=futures[future]
             try:
