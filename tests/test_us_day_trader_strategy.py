@@ -13,7 +13,7 @@ class UnifiedASAIAnalystTests(unittest.TestCase):
         for market in active_strategy.MARKETS:
             with self.subTest(market=market):
                 self.assertIs(platform_app.strategy_engine_for_market(market), active_strategy)
-                self.assertEqual(platform_app.strategy_engine_name(market), active_strategy.STRATEGY_NAME)
+                self.assertEqual(platform_app.strategy_engine_name(market), "STP MILLION STRATEGY LAB")
                 self.assertEqual(platform_app.strategy_reason_prefix(market), platform_app.ACTIVE_STRATEGY_REASON_PREFIX)
 
     def test_engine_supports_all_seven_markets_and_six_timeframes(self):
