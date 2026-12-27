@@ -4,19 +4,23 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Fil
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from .universe import MARKETS, TIMEFRAMES, US_FUTURES_GROUPS
-from .scanner import scan_market
+from .scanner import scan_market, market_bias
 from .market_data import ticker_snapshot
 
-BUILD_ID = "stp-2026-12-27-navigation-i18n-v2"
+BUILD_ID = "stp-2026-12-27-audit-hardening-v3"
 app=FastAPI(title="STP Global Market Terminal",version="1.4.0",description="Multi-market research and paper trading terminal")
 
 @app.middleware("http")
 async def prevent_stale_cache(request: Request, call_next):
  response = await call_next(request)
- if request.url.path == "/" or request.url.path.startswith("/api/") or request.url.path == "/health":
+ if not request.url.path.startswith("/static/"):
   response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
   response.headers["Pragma"] = "no-cache"
   response.headers["Expires"] = "0"
+  response.headers["X-Content-Type-Options"] = "nosniff"
+  response.headers["X-Frame-Options"] = "DENY"
+  response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+  response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
  elif request.url.path.startswith("/static/"):
   response.headers["Cache-Control"] = "no-cache, must-revalidate, max-age=0"
  return response
@@ -55,12 +59,12 @@ async def content_page(request: Request):
 @app.get("/robots.txt", response_class=PlainTextResponse)
 async def robots(request: Request):
  base = str(request.base_url).rstrip("/")
- return "\n".join(["User-agent: *", "Allow: /", "Disallow: /api/", f"Sitemap: {base}/sitemap.xml", ""])
+ return "\n".join(["User-agent: *", "Allow: /", "Disallow: /api/", "Disallow: /login", "Disallow: /register", "Disallow: /admin", f"Sitemap: {base}/sitemap.xml", ""])
 
 @app.get("/sitemap.xml")
 async def sitemap(request: Request):
  base = str(request.base_url).rstrip("/")
- paths = ["/", "/blog", "/news", "/login", "/register", "/admin"] + [f"/market/{key}" for key in MARKETS]
+ paths = ["/"] + [f"/market/{key}" for key in MARKETS if key != "options"]
  urls = "".join(f"<url><loc>{base}{path}</loc></url>" for path in paths)
  xml = '<?xml version="1.0" encoding="UTF-8"?>' + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls + '</urlset>'
  return PlainTextResponse(xml, media_type="application/xml")
@@ -74,7 +78,7 @@ async def service_worker():
 
 @app.get("/health")
 async def health():
- return {"status":"ok","service":"STP","version":"1.4.0","build_id":BUILD_ID,"trade_source":"public_market_data"}
+ return {"status":"ok","service":"STP","version":"1.4.1","build_id":BUILD_ID,"trade_source":"public_market_data"}
 
 @app.get("/api/markets")
 async def markets(): return {"markets":MARKETS,"timeframes":list(TIMEFRAMES),"futures_groups":US_FUTURES_GROUPS}
@@ -84,19 +88,20 @@ async def market_direction(market: str):
  if market not in MARKETS: raise HTTPException(404,"Unknown market")
  try:
   rows, provider, data_status = await ticker_snapshot(market)
-  bullish = sum(1 for row in rows if (row.get("change_pct") or 0) > 0)
-  bearish = sum(1 for row in rows if (row.get("change_pct") or 0) < 0)
-  neutral = max(0, len(rows) - bullish - bearish)
-  total = len(rows)
+  bullish = sum(1 for row in rows if row.get("change_pct") is not None and float(row["change_pct"]) > 0)
+  bearish = sum(1 for row in rows if row.get("change_pct") is not None and float(row["change_pct"]) < 0)
+  total = sum(1 for row in rows if row.get("change_pct") is not None)
+  neutral = max(0, total - bullish - bearish)
+  bias = market_bias(rows)
   pct = lambda n: round((n / total) * 100, 1) if total else 0
-  return {"market":market,"provider":provider,"data_status":data_status,
+  return {"market":market,"provider":provider,"data_status":data_status if total else "unavailable","direction":bias,
    "total":total,"bullish":bullish,"bearish":bearish,"neutral":neutral,
    "bullish_pct":pct(bullish),"bearish_pct":pct(bearish),"neutral_pct":pct(neutral),
-   "basis":"نسبة التغير السعري اليومي للأدوات التي أعادها مزود البيانات",
+   "basis":"نسبة التغير اليومي للأدوات التي أعاد مزود البيانات تغيرها؛ لا يُستنتج اتجاه عند نقص البيانات",
    "updated_at":__import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()}
  except Exception:
   logging.exception("Market breadth provider failed for %s", market)
-  return JSONResponse(status_code=503,content={"market":market,"data_status":"unavailable",
+  return JSONResponse(status_code=503,content={"market":market,"data_status":"unavailable","direction":"UNAVAILABLE",
    "total":0,"bullish":0,"bearish":0,"neutral":0,"error":"Market data temporarily unavailable"})
 
 @app.get("/api/scan/{market}")
