@@ -92,7 +92,7 @@ async def _fetch_ticker_snapshot(market):
     return await _yahoo_quote(client,symbol)
   results=await asyncio.gather(*[bounded_quote(s) for s in symbols])
  out=[x for x in results if x]
- return out,cfg["provider"],("live" if len(out)==len(symbols) else "partial" if out else "unavailable")
+ return out,cfg["provider"],("available" if len(out)==len(symbols) else "partial" if out else "unavailable")
 
 
 async def ticker_snapshot(market):
