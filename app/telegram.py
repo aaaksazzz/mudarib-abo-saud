@@ -20,7 +20,7 @@ def _db():
 def telegram_status():
     ready = bool(os.getenv("TELEGRAM_API_ID") and os.getenv("TELEGRAM_API_HASH") and os.getenv("TELEGRAM_SESSION"))
     channels = [x.strip() for x in os.getenv("TELEGRAM_CHANNELS","").split(",") if x.strip()]
-    return {"connected": ready and bool(channels), "configured": ready, "channels": channels,
+    return {"connected": ready, "configured": ready, "channels": channels,
             "source":"Telegram only",
             "message":"جاهز لجلب توصيات القنوات" if ready and channels else
             "يلزم إعداد TELEGRAM_API_ID وTELEGRAM_API_HASH وTELEGRAM_SESSION وTELEGRAM_CHANNELS في متغيرات الخدمة"}
@@ -75,6 +75,24 @@ def _extract(text, channel, msg_id, sent_at):
             "targets":targets,"timeframe":tf.group(1).lower() if tf else "غير محدد"},
             "source_channel":channel,"message_id":msg_id,"published_at":sent_at.isoformat()}
 
+def _global_search_terms(market):
+    return {
+        "crypto_spot":["USDT","شراء"], "crypto_futures":["USDT","SHORT"],
+        "us_stocks":["BUY","شراء"], "saudi":["تاسي","شراء"],
+        "us_futures":["NQ","ES"], "forex_metals":["XAUUSD","EURUSD"],
+        "options":["CALL","PUT"]
+    }.get(market, ["BUY","SELL"])
+
+
+def _message_peer_label(msg, chats_by_id):
+    peer = getattr(msg, "peer_id", None)
+    peer_id = getattr(peer, "channel_id", None) or getattr(peer, "chat_id", None)
+    chat = chats_by_id.get(peer_id)
+    if chat:
+        return getattr(chat, "username", None) or getattr(chat, "title", None) or "public"
+    return "public"
+
+
 async def scan_telegram_market(market, interval_hours):
     lock = _LOCKS.setdefault(market, asyncio.Lock())
     async with lock:
@@ -85,75 +103,99 @@ async def scan_telegram_market(market, interval_hours):
         if row and now - row[0] < interval_hours * 3600:
             payload = json.loads(row[1])
             payload.update({"cached":True,"interval_hours":interval_hours,
-                            "next_scan_at":datetime.fromtimestamp(row[0]+interval_hours*3600,timezone.utc).isoformat()})
+                "next_scan_at":datetime.fromtimestamp(row[0]+interval_hours*3600,timezone.utc).isoformat()})
             return payload
         status = telegram_status()
         if not status["connected"]:
-            return {"market":market,"source":"Telegram","data_status":"not_configured","signals":[],"count":0,
-                    "scanned":0,"cached":False,"interval_hours":interval_hours,"channels":status["channels"],"message":status["message"]}
+            return {"market":market,"data_status":"not_configured","signals":[],"count":0,"scanned":0,
+                "cached":False,"interval_hours":interval_hours,
+                "message":"يلزم ربط حساب تيليجرام عبر TELEGRAM_API_ID وTELEGRAM_API_HASH وTELEGRAM_SESSION"}
         try:
-            from telethon import TelegramClient
+            from telethon import TelegramClient, functions, types
             from telethon.sessions import StringSession
-        except ImportError as exc: raise RuntimeError("حزمة Telethon غير مثبتة؛ أعد نشر المتطلبات") from exc
-        client = TelegramClient(StringSession(os.environ["TELEGRAM_SESSION"]), int(os.environ["TELEGRAM_API_ID"]), os.environ["TELEGRAM_API_HASH"])
-        signals, scanned, seen = [], 0, set()
-        mention_stats = {}
+        except ImportError as exc:
+            raise RuntimeError("حزمة Telethon غير مثبتة؛ أعد نشر المتطلبات") from exc
+        client = TelegramClient(StringSession(os.environ["TELEGRAM_SESSION"]),
+            int(os.environ["TELEGRAM_API_ID"]), os.environ["TELEGRAM_API_HASH"])
+        signals, scanned, seen, mention_stats, errors = [], 0, set(), {}, []
         cutoff = datetime.now(timezone.utc) - timedelta(hours=interval_hours)
+        search_terms = _global_search_terms(market)
+        search_meta = {"scope":"global_public_posts","queries":search_terms,"skipped_paid_queries":0}
         try:
             await client.connect()
-            if not await client.is_user_authorized(): raise RuntimeError("جلسة تيليجرام غير مصادق عليها؛ حدّث TELEGRAM_SESSION")
-            for channel in status["channels"]:
+            if not await client.is_user_authorized():
+                raise RuntimeError("جلسة تيليجرام غير مصادق عليها؛ حدّث TELEGRAM_SESSION")
+            for term in search_terms:
                 try:
-                    entity = await client.get_entity(channel)
-                    async for msg in client.iter_messages(entity, limit=None):
-                        if not msg.date: continue
-                        sent_at = msg.date.replace(tzinfo=timezone.utc) if msg.date.tzinfo is None else msg.date.astimezone(timezone.utc)
-                        if sent_at < cutoff: break
-                        if not msg.message: continue
-                        scanned += 1
-                        text = msg.message
-                        # Count every ticker mention, including discussion posts without a complete trade setup.
-                        candidates = set(re.findall(r"(?<![A-Z0-9])\$?([A-Z]{2,12}(?:USDT|USDC|PERP)?)(?![A-Z0-9])", text.upper()))
-                        candidates.update(re.findall(r"(?<!\d)(\d{4})(?!\d)", text))
-                        for ticker in candidates:
-                            if not _market_match(market, text, ticker):
+                    flood = await client(functions.channels.CheckSearchPostsFloodRequest(query=term))
+                    if not bool(getattr(flood,"query_is_free",False)) and int(getattr(flood,"remains",0) or 0) <= 0:
+                        search_meta["skipped_paid_queries"] += 1
+                        continue
+                    offset_rate, offset_id = 0, 0
+                    offset_peer = types.InputPeerEmpty()
+                    while True:
+                        page = await client(functions.channels.SearchPostsRequest(
+                            query=term,offset_rate=offset_rate,offset_peer=offset_peer,offset_id=offset_id,limit=100))
+                        messages = list(getattr(page,"messages",[]) or [])
+                        if not messages: break
+                        chats = {getattr(c,"id",None):c for c in (getattr(page,"chats",[]) or [])}
+                        old_page = False
+                        for msg in messages:
+                            sent_at = getattr(msg,"date",None)
+                            if not sent_at: continue
+                            sent_at = sent_at.replace(tzinfo=timezone.utc) if sent_at.tzinfo is None else sent_at.astimezone(timezone.utc)
+                            if sent_at < cutoff:
+                                old_page = True
                                 continue
-                            stat = mention_stats.setdefault(ticker, {"mention_count":0,"channels":set(),"views":0,"forwards":0,"replies":0,"last_mentioned":sent_at.isoformat()})
-                            stat["mention_count"] += 1
-                            stat["channels"].add(channel)
-                            stat["views"] += int(getattr(msg,"views",0) or 0)
-                            stat["forwards"] += int(getattr(msg,"forwards",0) or 0)
-                            stat["replies"] += int(getattr(msg,"replies",0) or 0)
-                            if sent_at.isoformat() > stat["last_mentioned"]:
-                                stat["last_mentioned"] = sent_at.isoformat()
-                        item = _extract(text, channel, msg.id, sent_at)
-                        if item and _market_match(market, text, item["symbol"]):
-                            key=(channel,msg.id)
-                            if key not in seen: seen.add(key); signals.append(item)
-                except Exception: continue
-        finally: await client.disconnect()
-        for ticker, stat in mention_stats.items():
-            stat["channel_count"] = len(stat["channels"])
-            stat["channels"] = sorted(stat["channels"])
-            stat["popularity_score"] = round(stat["mention_count"]*10 + stat["channel_count"]*5 +
-                                               stat["views"]*0.001 + stat["forwards"]*0.5 + stat["replies"]*0.25, 2)
+                            text_body = getattr(msg,"message",None) or ""
+                            if not text_body: continue
+                            label = _message_peer_label(msg,chats)
+                            key=(str(getattr(msg,"peer_id","")),getattr(msg,"id",None))
+                            if key in seen: continue
+                            seen.add(key); scanned += 1
+                            candidates=set(re.findall(r"(?<![A-Z0-9])\$?([A-Z]{2,12}(?:USDT|USDC|PERP)?)(?![A-Z0-9])",text_body.upper()))
+                            candidates.update(re.findall(r"(?<!\d)(\d{4})(?!\d)",text_body))
+                            for ticker in candidates:
+                                if not _market_match(market,text_body,ticker): continue
+                                stat=mention_stats.setdefault(ticker,{"mention_count":0,"channels":set(),"views":0,"forwards":0,"replies":0,"last_mentioned":sent_at.isoformat()})
+                                stat["mention_count"]+=1; stat["channels"].add(label)
+                                stat["views"]+=int(getattr(msg,"views",0) or 0)
+                                stat["forwards"]+=int(getattr(msg,"forwards",0) or 0)
+                                stat["replies"]+=int(getattr(getattr(msg,"replies",None),"replies",0) or 0)
+                                stat["last_mentioned"]=max(stat["last_mentioned"],sent_at.isoformat())
+                            item=_extract(text_body,label,getattr(msg,"id",None),sent_at)
+                            if item and _market_match(market,text_body,item["symbol"]):
+                                item["source_channel"]=label; signals.append(item)
+                        if old_page or len(messages)<100: break
+                        next_rate=getattr(page,"next_rate",None)
+                        if next_rate is None: break
+                        offset_rate=int(next_rate); last=messages[-1]
+                        offset_id=int(getattr(last,"id",0) or 0)
+                        try: offset_peer=await client.get_input_entity(last.peer_id)
+                        except Exception: break
+                except Exception as exc:
+                    errors.append(type(exc).__name__+": "+str(exc)[:160])
+        finally:
+            await client.disconnect()
+        for ticker,stat in mention_stats.items():
+            stat["channel_count"]=len(stat["channels"]); stat["channels"]=sorted(stat["channels"])
+            stat["popularity_score"]=round(stat["mention_count"]*10+stat["channel_count"]*5+stat["views"]*.001+stat["forwards"]*.5+stat["replies"]*.25,2)
         for signal in signals:
-            stats = mention_stats.get(signal["symbol"], {})
-            signal["popularity"] = stats or {"mention_count":1,"channel_count":1,"channels":[signal["source_channel"]],"views":0,"forwards":0,"replies":0,"popularity_score":10}
+            signal["popularity"]=mention_stats.get(signal["symbol"],{"mention_count":1,"channel_count":1,"channels":[signal["source_channel"]],"views":0,"forwards":0,"replies":0,"popularity_score":10})
         signals.sort(key=lambda x:(x["popularity"].get("popularity_score",0),x["popularity"].get("mention_count",0),x["published_at"]),reverse=True)
-        trending = sorted(
-            [{"symbol":ticker,**stat} for ticker,stat in mention_stats.items()],
-            key=lambda x:(x["popularity_score"],x["mention_count"],x["channel_count"]),reverse=True
-        )
-        payload={"market":market,"source":"Telegram","provider":"Telegram channels only","data_status":"available",
-                 "scanned":scanned,"count":len(signals),"signals":signals,"trending":trending,"cached":False,"interval_hours":interval_hours,
-                 "channels":status["channels"],"ranking":"telegram_mentions_channels_engagement",
-                 "message":"تم ترتيب الرموز حسب كثافة ذكرها في قنوات تيليجرام" if trending else
-                 "لم نعثر على رموز متداولة في رسائل تيليجرام خلال الفترة المحددة"}
+        trending=sorted([{"symbol":ticker,**stat} for ticker,stat in mention_stats.items()],key=lambda x:(x["popularity_score"],x["mention_count"],x["channel_count"]),reverse=True)
+        if search_meta["skipped_paid_queries"]==len(search_terms) and not scanned:
+            data_status="search_quota_exhausted"; message="انتهت عمليات البحث العامة المجانية المتاحة حالياً؛ لم يتم استخدام رصيد Stars."
+        elif errors and not scanned:
+            data_status="search_error"; message="تعذر إكمال البحث العام: "+errors[0]
+        else:
+            data_status="available"; message="اكتمل البحث العام في المنشورات العامة المتاحة" if scanned else "لم تظهر نتائج مطابقة خلال فترة البحث المحددة"
+        payload={"market":market,"data_status":data_status,"scanned":scanned,"count":len(signals),"signals":signals,
+            "trending":trending,"cached":False,"interval_hours":interval_hours,"search_scope":"global_public_posts",
+            "search_meta":search_meta,"message":message}
         con=_db()
-        con.execute("INSERT INTO market_scans(market,scanned_at,interval_hours,payload) VALUES(?,?,?,?) "
-                    "ON CONFLICT(market) DO UPDATE SET scanned_at=excluded.scanned_at, interval_hours=excluded.interval_hours, payload=excluded.payload",
-                    (market,now,interval_hours,json.dumps(payload,ensure_ascii=False)))
+        con.execute("INSERT INTO market_scans(market,scanned_at,interval_hours,payload) VALUES(?,?,?,?) ON CONFLICT(market) DO UPDATE SET scanned_at=excluded.scanned_at,interval_hours=excluded.interval_hours,payload=excluded.payload",
+            (market,now,interval_hours,json.dumps(payload,ensure_ascii=False)))
         con.commit(); con.close()
         payload["next_scan_at"]=datetime.fromtimestamp(now+interval_hours*3600,timezone.utc).isoformat()
         return payload
