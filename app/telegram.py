@@ -21,9 +21,9 @@ def telegram_status():
     ready = bool(os.getenv("TELEGRAM_API_ID") and os.getenv("TELEGRAM_API_HASH") and os.getenv("TELEGRAM_SESSION"))
     channels = [x.strip() for x in os.getenv("TELEGRAM_CHANNELS","").split(",") if x.strip()]
     return {"connected": ready, "configured": ready, "channels": channels,
-            "source":"Telegram global search",
-            "message":"جاهز للبحث العام في تيليجرام" if ready else
-            "يلزم إعداد TELEGRAM_API_ID وTELEGRAM_API_HASH وTELEGRAM_SESSION في متغيرات الخدمة"}
+            "source":"external_market_sources",
+            "message":"مصدر الرسائل جاهز للفحص" if ready else
+            "يلزم إعداد بيانات الاتصال بمصدر الرسائل في إعدادات الخدمة"}
 
 def _market_match(market, text, symbol):
     t = text.upper()
@@ -89,7 +89,7 @@ def _extract(text, channel, msg_id, sent_at):
 async def _complete_from_technical(market, signal):
     """Use technical analysis only to complete missing levels from a Telegram idea."""
     result = signal.get("result") or {}
-    missing = result.get("entry") is None or result.get("stop") is None or not result.get("targets")
+    missing = result.get("entry") is None or result.get("stop") is None or len(result.get("targets") or []) < 3
     if not missing:
         result["completion_source"] = "telegram"
         return signal
@@ -124,11 +124,18 @@ async def _complete_from_technical(market, signal):
         for field in ("entry","stop"):
             if result.get(field) is None:
                 result[field] = technical[field]
-        if not result.get("targets"):
+        existing_targets = [float(x) for x in (result.get("targets") or [])]
+        if len(existing_targets) < 3:
             entry, stop = float(result["entry"]), float(result["stop"])
             risk = abs(entry-stop)
             sign = 1 if result.get("direction") == "BUY" else -1
-            result["targets"] = [round(entry + sign*risk*multiple, 8) for multiple in (1.5,2.5,3.5)]
+            generated = [round(entry + sign*risk*multiple, 8) for multiple in (1.5,2.5,3.5)]
+            for target in generated:
+                if len(existing_targets) >= 3:
+                    break
+                if all(abs(target-current) > max(abs(entry)*1e-8, 1e-10) for current in existing_targets):
+                    existing_targets.append(target)
+            result["targets"] = sorted(existing_targets, reverse=(result.get("direction") == "SELL"))
         result["completion_source"] = "telegram_plus_technical"
         result["technical_method"] = technical.get("method")
         result["timeframe"] = timeframe
@@ -225,7 +232,7 @@ async def scan_telegram_market(market, interval_hours):
         if not status["connected"]:
             return {"market":market,"data_status":"not_configured","signals":[],"count":0,"scanned":0,
                 "cached":False,"interval_hours":interval_hours,
-                "message":"يلزم ربط حساب تيليجرام عبر TELEGRAM_API_ID وTELEGRAM_API_HASH وTELEGRAM_SESSION"}
+                "message":"يلزم تفعيل الاتصال بمصدر الرسائل في إعدادات الخدمة"}
         try:
             from telethon import TelegramClient, functions, types
             from telethon.sessions import StringSession
@@ -242,7 +249,7 @@ async def scan_telegram_market(market, interval_hours):
         try:
             await client.connect()
             if not await client.is_user_authorized():
-                raise RuntimeError("جلسة تيليجرام غير مصادق عليها؛ حدّث TELEGRAM_SESSION")
+                raise RuntimeError("جلسة مصدر الرسائل غير مفعلة؛ راجع إعدادات الاتصال")
 
             # Scan explicitly configured Telegram channels first, independently
             # of Telegram's global-post search quota.

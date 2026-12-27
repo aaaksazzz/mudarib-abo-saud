@@ -3,11 +3,11 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from .universe import MARKETS, TIMEFRAMES, US_FUTURES_GROUPS
-from .telegram import telegram_status, scan_telegram_market
+from .telegram import scan_telegram_market
 from .market_data import ticker_snapshot
 
-BUILD_ID = "stp-2026-12-27-telegram-technical-breadth"
-app=FastAPI(title="STP Global Market Terminal",version="1.1.0",description="Telegram-only research and paper trading terminal")
+BUILD_ID = "stp-2026-12-27-market-scanner-breadth"
+app=FastAPI(title="STP Global Market Terminal",version="1.1.0",description="Multi-market research and paper trading terminal")
 
 @app.middleware("http")
 async def prevent_stale_cache(request: Request, call_next):
@@ -35,7 +35,7 @@ async def market_page(request: Request, market: str):
 
 @app.get("/health")
 async def health():
- return {"status":"ok","service":"STP","version":"1.1.0","build_id":BUILD_ID,"trade_source":"telegram_only"}
+ return {"status":"ok","service":"STP","version":"1.1.0","build_id":BUILD_ID,"trade_source":"external_market_sources"}
 
 @app.get("/api/markets")
 async def markets(): return {"markets":MARKETS,"timeframes":list(TIMEFRAMES),"futures_groups":US_FUTURES_GROUPS}
@@ -59,21 +59,10 @@ async def market_direction(market: str):
   return JSONResponse(status_code=503,content={"market":market,"data_status":"unavailable",
    "total":0,"bullish":0,"bearish":0,"neutral":0,"error":str(exc)[:200]})
 
-@app.get("/api/telegram/status")
-async def telegram(): return telegram_status()
-
-@app.get("/api/telegram/scan/{market}")
-async def telegram_scan(market: str, interval_hours: int = 24):
- if market not in MARKETS: raise HTTPException(404,"Unknown market")
- if interval_hours not in (12,24): raise HTTPException(400,"interval_hours must be 12 or 24")
- try: return await scan_telegram_market(market, interval_hours)
- except Exception as exc:
-  return JSONResponse(status_code=503,content={"market":market,"source":"Telegram","data_status":"unavailable","signals":[],"count":0,"error":str(exc)[:240]})
-
 @app.get("/api/scan/{market}")
 async def scan(market: str, interval_hours: int = 24, timeframe: str = "1h", limit: int = 30):
  if market not in MARKETS: raise HTTPException(404,"Unknown market")
  if interval_hours not in (12,24): raise HTTPException(400,"interval_hours must be 12 or 24")
  try: return await scan_telegram_market(market, interval_hours)
  except Exception as exc:
-  return JSONResponse(status_code=503,content={"market":market,"source":"Telegram","data_status":"unavailable","signals":[],"count":0,"error":str(exc)[:240]})
+  return JSONResponse(status_code=503,content={"market":market,"source":"external_market_sources","data_status":"unavailable","signals":[],"count":0,"error":str(exc)[:240]})
