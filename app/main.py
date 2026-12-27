@@ -6,7 +6,7 @@ from .universe import MARKETS, TIMEFRAMES, US_FUTURES_GROUPS
 from .telegram import telegram_status, scan_telegram_market
 from .market_data import ticker_snapshot
 
-BUILD_ID = "stp-2026-12-27-telegram-only"
+BUILD_ID = "stp-2026-12-27-telegram-technical-breadth"
 app=FastAPI(title="STP Global Market Terminal",version="1.1.0",description="Telegram-only research and paper trading terminal")
 
 @app.middleware("http")
@@ -71,7 +71,7 @@ async def telegram_scan(market: str, interval_hours: int = 24):
   return JSONResponse(status_code=503,content={"market":market,"source":"Telegram","data_status":"unavailable","signals":[],"count":0,"error":str(exc)[:240]})
 
 @app.get("/api/scan/{market}")
-async def scan(market: str, interval_hours: int = 12, timeframe: str = "1h", limit: int = 30):
+async def scan(market: str, interval_hours: int = 24, timeframe: str = "1h", limit: int = 30):
  if market not in MARKETS: raise HTTPException(404,"Unknown market")
  if interval_hours not in (12,24): raise HTTPException(400,"interval_hours must be 12 or 24")
  try: return await scan_telegram_market(market, interval_hours)
