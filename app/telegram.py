@@ -89,7 +89,7 @@ def _extract(text, channel, msg_id, sent_at):
 async def _complete_from_technical(market, signal):
     """Use technical analysis only to complete missing levels from a Telegram idea."""
     result = signal.get("result") or {}
-    missing = result.get("entry") is None or result.get("stop") is None or not result.get("targets")
+    missing = result.get("entry") is None or result.get("stop") is None or len(result.get("targets") or []) < 3
     if not missing:
         result["completion_source"] = "telegram"
         return signal
@@ -124,11 +124,18 @@ async def _complete_from_technical(market, signal):
         for field in ("entry","stop"):
             if result.get(field) is None:
                 result[field] = technical[field]
-        if not result.get("targets"):
+        existing_targets = [float(x) for x in (result.get("targets") or [])]
+        if len(existing_targets) < 3:
             entry, stop = float(result["entry"]), float(result["stop"])
             risk = abs(entry-stop)
             sign = 1 if result.get("direction") == "BUY" else -1
-            result["targets"] = [round(entry + sign*risk*multiple, 8) for multiple in (1.5,2.5,3.5)]
+            generated = [round(entry + sign*risk*multiple, 8) for multiple in (1.5,2.5,3.5)]
+            for target in generated:
+                if len(existing_targets) >= 3:
+                    break
+                if all(abs(target-current) > max(abs(entry)*1e-8, 1e-10) for current in existing_targets):
+                    existing_targets.append(target)
+            result["targets"] = sorted(existing_targets, reverse=(result.get("direction") == "SELL"))
         result["completion_source"] = "telegram_plus_technical"
         result["technical_method"] = technical.get("method")
         result["timeframe"] = timeframe
