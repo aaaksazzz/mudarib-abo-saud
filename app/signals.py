@@ -61,12 +61,27 @@ def _adx(highs, lows, closes, period=14):
 
 
 def _supertrend(highs, lows, closes, atr_values, multiplier=3):
-    if not atr_values:
+    if len(atr_values) < 2:
         return None
-    upper = (highs[-1] + lows[-1]) / 2 + multiplier * atr_values[-1]
-    lower = (highs[-1] + lows[-1]) / 2 - multiplier * atr_values[-1]
-    return "BUY" if closes[-1] >= lower else "SELL" if closes[-1] <= upper else None
-
+    upper, lower = [], []
+    for i, atr in enumerate(atr_values):
+        mid = (highs[i+1] + lows[i+1]) / 2
+        basic_upper, basic_lower = mid + multiplier*atr, mid - multiplier*atr
+        if i == 0:
+            upper.append(basic_upper)
+            lower.append(basic_lower)
+            continue
+        prev_close = closes[i]
+        upper.append(basic_upper if basic_upper < upper[-1] or prev_close > upper[-1] else upper[-1])
+        lower.append(basic_lower if basic_lower > lower[-1] or prev_close < lower[-1] else lower[-1])
+    trend = "BUY" if closes[1] >= (highs[1]+lows[1])/2 else "SELL"
+    for i in range(1, len(upper)):
+        close = closes[i+1]
+        if trend == "SELL" and close > upper[i]:
+            trend = "BUY"
+        elif trend == "BUY" and close < lower[i]:
+            trend = "SELL"
+    return trend
 
 def analyze(candles):
     """Multi-method technical confirmation for completing incomplete Telegram ideas."""
@@ -110,11 +125,20 @@ def analyze(candles):
     direction = "BUY" if bull_score >= 3 and bull_score > bear_score else "SELL" if bear_score >= 3 and bear_score > bull_score else "NEUTRAL"
     methods = ["EMA20/EMA50","RSI14","MACD12/26/9","ATR14","ADX14","Supertrend(3,14)",
                "Bollinger20","Swing support/resistance","Fibonacci swing range","Volume confirmation"]
+    swing_range = recent_high - recent_low
+    fibonacci = {str(level):round(recent_high-swing_range*level,8) for level in (0.236,0.382,0.5,0.618,0.786)}
+    # Approximate volume profile: close-price bin with the greatest traded volume.
+    bins = {}
+    for candle in candles[-100:]:
+        price = round(float(candle["close"]), 4)
+        bins[price] = bins.get(price, 0) + float(candle.get("volume", 0) or 0)
+    volume_poc = max(bins, key=bins.get) if bins and max(bins.values()) > 0 else None
     diagnostics = {"rsi14":round(rsi,2),"macd_histogram":round(macd_hist,8),
         "adx14":round(adx,2),"plus_di":round(plus_di,2),"minus_di":round(minus_di,2),
         "supertrend":supertrend,"bollinger_upper":round(upper_band,8),
         "bollinger_lower":round(lower_band,8),"swing_high":round(recent_high,8),
-        "swing_low":round(recent_low,8),"volume_confirmed":volume_confirmed,
+        "swing_low":round(recent_low,8),"fibonacci_retracements":fibonacci,
+        "volume_profile_poc":volume_poc,"volume_confirmed":volume_confirmed,
         "bullish_votes":bull_score,"bearish_votes":bear_score}
     if direction == "NEUTRAL" or atr <= 0:
         return {"status":"no_signal","direction":direction,"reason":"تأكيد المؤشرات الفنية غير كافٍ أو الاتجاه متعارض",
