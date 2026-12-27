@@ -2,6 +2,7 @@ import unittest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.universe import MARKETS
 
 
 class ApplicationRouteTests(unittest.TestCase):
@@ -62,6 +63,14 @@ class ApplicationRouteTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertIn("noindex,nofollow", response.text)
             self.assertIn("no-store", response.headers.get("Cache-Control", ""))
+
+    def test_every_market_has_its_own_page(self):
+        for market in MARKETS:
+            with self.subTest(market=market):
+                response = self.client.get(f"/market/{market}")
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("market-direction-label", response.text)
+                self.assertIn("recommendation-cards", response.text)
 
     def test_market_page_shows_only_direction_and_recommendations(self):
         response = self.client.get("/market/crypto_futures")
