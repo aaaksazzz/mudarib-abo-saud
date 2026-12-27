@@ -176,7 +176,12 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
             "message": "مزود الأسعار لم يُرجع أدوات قابلة للفحص. تحقق من توفر البيانات.",
         }
 
+    provider_universe_size = len(rows)
     rows = sorted(rows, key=lambda row: float(row.get("quote_volume") or 0), reverse=True)
+    minimum_turnover = None
+    if market in ("us_stocks", "saudi"):
+        minimum_turnover = 1_000_000
+        rows = [row for row in rows if float(row.get("quote_volume") or 0) >= minimum_turnover]
     if market in ("crypto_spot", "crypto_futures"):
         rows = [
             row for row in rows
@@ -213,15 +218,19 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
         "count": len(signals),
         "scanned": len(selected),
         "universe_size": len(rows),
+        "provider_universe_size": provider_universe_size,
+        "minimum_turnover": minimum_turnover,
         "scanned_symbols": [row["symbol"] for row in selected],
         "cached": False,
         "interval_hours": interval_hours,
         "freshness_window_hours": 24,
         "analysis_errors": errors,
         "message": (
-            f"اكتمل فحص {len(selected)} أداة وظهرت {len(signals)} فرصة مستوفية للشروط."
+            f"اكتمل فحص {len(selected)} أداة من أصل {len(rows)} مؤهلة وظهرت {len(signals)} فرصة."
             if signals else
-            f"اكتمل فحص {len(selected)} أداة ولم تتوفر حالياً فرصة اجتازت تأكيد الاتجاه والمخاطرة."
+            f"اكتمل فحص {len(selected)} أداة من أصل {len(rows)} مؤهلة؛ لا توجد فرصة اجتازت شروط الاتجاه والمخاطرة."
+            if selected else
+            "لم توجد أدوات تجاوزت حد السيولة المحدد أو لم تتوفر رموز مدعومة من المزود."
         ),
         "updated_at": now.isoformat(),
         "next_scan_at": (now + timedelta(hours=interval_hours)).isoformat(),
