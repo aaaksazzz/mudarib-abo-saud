@@ -1,0 +1,36 @@
+import unittest
+from datetime import datetime, timedelta, timezone
+
+from app.scanner import _closed_candles, _higher_timeframe
+
+
+class ScannerUtilityTests(unittest.TestCase):
+    def candle(self, stamp):
+        return {"time": int(stamp.timestamp()), "open": 100, "high": 101,
+                "low": 99, "close": 100, "volume": 10}
+
+    def test_open_hourly_candle_is_removed(self):
+        now = datetime.now(timezone.utc)
+        candles = [self.candle(now - timedelta(hours=3)),
+                   self.candle(now - timedelta(minutes=20))]
+        result = _closed_candles(candles, "1h")
+        self.assertEqual(len(result), 1)
+
+    def test_closed_hourly_candle_is_kept(self):
+        now = datetime.now(timezone.utc)
+        candles = [self.candle(now - timedelta(hours=4)),
+                   self.candle(now - timedelta(hours=2))]
+        result = _closed_candles(candles, "1h")
+        self.assertEqual(len(result), 2)
+
+    def test_monthly_interval_has_no_higher_interval(self):
+        self.assertIsNone(_higher_timeframe("1M"))
+
+    def test_timeframe_hierarchy(self):
+        self.assertEqual(_higher_timeframe("15m"), "4h")
+        self.assertEqual(_higher_timeframe("4h"), "1d")
+        self.assertEqual(_higher_timeframe("1w"), "1M")
+
+
+if __name__ == "__main__":
+    unittest.main()
