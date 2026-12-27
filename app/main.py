@@ -34,8 +34,13 @@ async def market_page(request: Request, market: str):
  label=MARKETS[market]["label"]
  return templates.TemplateResponse("index.html",{"request":request,"markets":MARKETS,"futures_groups":US_FUTURES_GROUPS,"active_market":market,"page_title":label,"canonical_path":f"/market/{market}","canonical_url":str(request.base_url).rstrip("/")+f"/market/{market}","build_id":BUILD_ID})
 
-@app.get("/{section}", response_class=HTMLResponse)
-async def content_page(request: Request, section: str):
+@app.get("/blog", response_class=HTMLResponse)
+@app.get("/news", response_class=HTMLResponse)
+@app.get("/login", response_class=HTMLResponse)
+@app.get("/register", response_class=HTMLResponse)
+@app.get("/admin", response_class=HTMLResponse)
+async def content_page(request: Request):
+ section = request.url.path.strip("/")
  pages = {
   "blog": ("المدونة والتحليلات", "مقالات تعليمية وتحليلات للأسواق واستراتيجيات إدارة المخاطر.", "محتوى تحريري"),
   "news": ("أخبار الأسواق", "مساحة مخصصة لمتابعة أخبار الأسواق والأحداث المؤثرة مع توضيح المصدر وتاريخ النشر.", "موجز الأسواق"),
