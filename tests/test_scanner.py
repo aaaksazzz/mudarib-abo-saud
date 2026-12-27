@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from app.scanner import _closed_candles, _higher_timeframe
+from app.scanner import _closed_candles, _higher_timeframe, market_bias, _filter_signals_by_bias
 
 
 class ScannerUtilityTests(unittest.TestCase):
@@ -22,6 +22,19 @@ class ScannerUtilityTests(unittest.TestCase):
                    self.candle(now - timedelta(hours=2))]
         result = _closed_candles(candles, "1h")
         self.assertEqual(len(result), 2)
+
+    def test_market_bias_requires_decisive_breadth(self):
+        self.assertEqual(market_bias([{"change_pct": 1}] * 9 + [{"change_pct": -1}]), "BUY")
+        self.assertEqual(market_bias([{"change_pct": -1}] * 9 + [{"change_pct": 1}]), "SELL")
+        self.assertEqual(market_bias([{"change_pct": 1}] * 5 + [{"change_pct": -1}] * 5), "NEUTRAL")
+        self.assertEqual(market_bias([{"change_pct": None}]), "UNAVAILABLE")
+
+    def test_signal_filter_never_allows_countertrend_or_neutral_trades(self):
+        signals = [{"result": {"direction": "BUY"}}, {"result": {"direction": "SELL"}}]
+        self.assertEqual(_filter_signals_by_bias(signals, "BUY"), [signals[0]])
+        self.assertEqual(_filter_signals_by_bias(signals, "SELL"), [signals[1]])
+        self.assertEqual(_filter_signals_by_bias(signals, "NEUTRAL"), [])
+        self.assertEqual(_filter_signals_by_bias(signals, "UNAVAILABLE"), [])
 
     def test_monthly_interval_has_no_higher_interval(self):
         self.assertIsNone(_higher_timeframe("1M"))

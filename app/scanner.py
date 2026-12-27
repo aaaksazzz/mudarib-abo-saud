@@ -1,6 +1,7 @@
 """Independent multi-market scanner using public market data and technical confirmation."""
 import asyncio
 import json
+import math
 import os
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -17,6 +18,37 @@ _SCAN_LOCKS_GUARD = asyncio.Lock()
 _CRYPTO_MIN_QUOTE_VOLUME = 1_000_000
 _CRYPTO_BATCH_SIZE = 40
 _STABLE_BASES = {"USDC", "FDUSD", "TUSD", "USDP", "DAI", "USDE", "USDS", "BUSD"}
+_SCANNER_VERSION = 2
+
+
+def market_bias(rows, threshold_pct=8.0):
+    """Return BUY/SELL only when daily market breadth has a decisive lead."""
+    valid = []
+    for row in rows:
+        try:
+            value = float(row.get("change_pct"))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(value):
+            valid.append(value)
+    if not valid:
+        return "UNAVAILABLE"
+    bullish = sum(value > 0 for value in valid)
+    bearish = sum(value < 0 for value in valid)
+    up_pct = bullish / len(valid) * 100
+    down_pct = bearish / len(valid) * 100
+    if up_pct - down_pct >= threshold_pct:
+        return "BUY"
+    if down_pct - up_pct >= threshold_pct:
+        return "SELL"
+    return "NEUTRAL"
+
+
+def _filter_signals_by_bias(signals, bias):
+    """Never publish trades against a decisive market-wide direction."""
+    if bias not in ("BUY", "SELL"):
+        return []
+    return [item for item in signals if (item.get("result") or {}).get("direction") == bias]
 
 
 def _connect():
@@ -46,7 +78,16 @@ def _read_cache(market, timeframe, interval_hours):
     scanned_at, saved_interval, payload = row
     if saved_interval != interval_hours or datetime.now(timezone.utc).timestamp() >= scanned_at + interval_hours * 3600:
         return None
-    result = json.loads(payload)
+    try:
+        result = json.loads(payload)
+    except (TypeError, json.JSONDecodeError):
+        con = _connect()
+        con.execute("DELETE FROM scan_cache WHERE market=? AND timeframe=?", (market, timeframe))
+        con.commit()
+        con.close()
+        return None
+    if result.get("scanner_version") != _SCANNER_VERSION:
+        return None
     result["cached"] = True
     result["next_scan_at"] = datetime.fromtimestamp(scanned_at + interval_hours * 3600, timezone.utc).isoformat()
     return result
@@ -178,6 +219,7 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
         }
 
     provider_universe_size = len(rows)
+    bias = market_bias(rows)
     rows = sorted(rows, key=lambda row: float(row.get("quote_volume") or 0), reverse=True)
     minimum_turnover = None
     if market in ("us_stocks", "saudi"):
@@ -205,6 +247,7 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
         _analyze_symbol(market, row["symbol"], timeframe, semaphore) for row in selected
     ])
     signals = [item for item, error in outcomes if item]
+    signals = _filter_signals_by_bias(signals, bias)
     errors = {}
     for item, error in outcomes:
         if error:
@@ -214,6 +257,8 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
     payload = {
         "market": market,
         "timeframe": timeframe,
+        "scanner_version": _SCANNER_VERSION,
+        "market_bias": bias,
         "provider": provider,
         "provider_status": data_status,
         "data_status": ("available" if signals else "partial" if errors or data_status == "partial" else "scanned_no_candidates"),
@@ -229,8 +274,10 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
         "freshness_window_hours": 24,
         "analysis_errors": errors,
         "message": (
-            f"اكتمل فحص {len(selected)} أداة من أصل {len(rows)} مؤهلة وظهرت {len(signals)} فرصة."
+            f"اكتمل فحص {len(selected)} أداة من أصل {len(rows)} مؤهلة وظهرت {len(signals)} فرصة متوافقة مع اتجاه السوق {bias}."
             if signals else
+            "ميل السوق متوازن أو بيانات الاتجاه غير كافية؛ تم إيقاف نشر الصفقات حتى يتضح الاتجاه."
+            if bias not in ("BUY", "SELL") else
             f"اكتمل فحص {len(selected)} أداة من أصل {len(rows)} مؤهلة؛ لا توجد فرصة اجتازت شروط الاتجاه والمخاطرة."
             if selected else
             "لم توجد أدوات تجاوزت حد السيولة المحدد أو لم تتوفر رموز مدعومة من المزود."

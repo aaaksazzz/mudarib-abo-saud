@@ -30,6 +30,11 @@ class SignalAnalysisTests(unittest.TestCase):
         candles[-1]["close"] = float("nan")
         self.assertEqual(analyze(candles)["status"], "invalid_data")
 
+    def test_invalid_ohlc_relationship_is_rejected(self):
+        candles = self.candles()
+        candles[-1]["high"] = candles[-1]["close"] - 1
+        self.assertEqual(analyze(candles)["status"], "invalid_data")
+
     def test_bullish_trend_returns_complete_levels(self):
         result = analyze(self.candles("up"))
         self.assertEqual(result["status"], "candidate")
