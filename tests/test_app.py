@@ -15,6 +15,8 @@ class ApplicationRouteTests(unittest.TestCase):
         self.assertEqual(response.json()["status"], "ok")
         self.assertEqual(response.headers.get("Cache-Control"), "no-store, no-cache, must-revalidate, max-age=0")
         self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
+        self.assertEqual(response.headers.get("Cache-Control"), "no-store, no-cache, must-revalidate, max-age=0")
+        self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
 
     def test_market_page_renders_arabic_rtl(self):
         response = self.client.get("/market/saudi")
@@ -38,6 +40,9 @@ class ApplicationRouteTests(unittest.TestCase):
         self.assertIn("Disallow: /admin", robots.text)
         self.assertNotIn("/admin", sitemap.text)
         self.assertNotIn("/login", sitemap.text)
+        self.assertIn("Disallow: /admin", robots.text)
+        self.assertNotIn("/admin", sitemap.text)
+        self.assertNotIn("/login", sitemap.text)
 
     def test_homepage_has_clean_mobile_app_shell(self):
         response = self.client.get("/")
@@ -55,6 +60,13 @@ class ApplicationRouteTests(unittest.TestCase):
         self.assertEqual(worker.status_code, 200)
         self.assertEqual(worker.headers.get("Service-Worker-Allowed"), "/")
         self.assertIn("/api/", worker.text)
+
+    def test_account_pages_are_not_indexable_or_cached(self):
+        for path in ("/login", "/register", "/admin"):
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("noindex,nofollow", response.text)
+            self.assertIn("no-store", response.headers.get("Cache-Control", ""))
 
     def test_account_pages_are_not_indexable_or_cached(self):
         for path in ("/login", "/register", "/admin"):
