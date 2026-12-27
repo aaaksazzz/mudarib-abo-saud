@@ -105,6 +105,15 @@ async def _candles(market, symbol, timeframe):
     return _closed_candles(candles, timeframe)
 
 
+def _scan_data_status(signals, analysis_errors, provider_status):
+    """Distinguish normal technical rejections from genuine data/provider failures."""
+    if signals:
+        return "available"
+    if analysis_errors or provider_status == "partial":
+        return "partial"
+    return "scanned_no_candidates"
+
+
 def _higher_timeframe(timeframe):
     return {
         "15m": "4h", "1h": "4h", "4h": "1d",
@@ -165,7 +174,7 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
             "market": market, "timeframe": timeframe, "data_status": "not_connected",
             "signals": [], "count": 0, "scanned": 0, "scanned_symbols": [],
             "cached": False, "interval_hours": interval_hours,
-            "message": "بيانات الأوبشن غير متصلة؛ لم يتم إنشاء توصيات تقديرية.",
+            "message": "بيانات الأوبشن غير متصلة؛ لم يتم إنشاء توصيات تقديرية.",\n            "next_scan_at": (datetime.now(timezone.utc) + timedelta(hours=interval_hours)).isoformat(),
         }
 
     rows, provider, data_status = await ticker_snapshot(market)
@@ -174,7 +183,7 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
             "market": market, "timeframe": timeframe, "provider": provider,
             "data_status": "unavailable", "signals": [], "count": 0, "scanned": 0,
             "scanned_symbols": [], "cached": False, "interval_hours": interval_hours,
-            "message": "مزود الأسعار لم يُرجع أدوات قابلة للفحص. تحقق من توفر البيانات.",
+            "message": "مزود الأسعار لم يُرجع أدوات قابلة للفحص. تحقق من توفر البيانات.",\n            "next_scan_at": (datetime.now(timezone.utc) + timedelta(hours=interval_hours)).isoformat(),
         }
 
     provider_universe_size = len(rows)
@@ -206,8 +215,11 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
     ])
     signals = [item for item, error in outcomes if item]
     errors = {}
+    filter_counts = {}
     for item, error in outcomes:
-        if error:
+        if error == "technical_filter":
+            filter_counts[error] = filter_counts.get(error, 0) + 1
+        elif error:
             errors[error] = errors.get(error, 0) + 1
 
     now = datetime.now(timezone.utc)
@@ -216,7 +228,7 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
         "timeframe": timeframe,
         "provider": provider,
         "provider_status": data_status,
-        "data_status": ("available" if signals else "partial" if errors or data_status == "partial" else "scanned_no_candidates"),
+        "data_status": _scan_data_status(signals, errors, data_status),
         "signals": signals,
         "count": len(signals),
         "scanned": len(selected),
@@ -227,7 +239,7 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
         "cached": False,
         "interval_hours": interval_hours,
         "freshness_window_hours": 24,
-        "analysis_errors": errors,
+        "analysis_errors": errors,\n        "filter_counts": filter_counts,
         "message": (
             f"اكتمل فحص {len(selected)} أداة من أصل {len(rows)} مؤهلة وظهرت {len(signals)} فرصة."
             if signals else
