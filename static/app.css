@@ -82,3 +82,28 @@ footer{padding-bottom:max(30px,env(safe-area-inset-bottom))}
 }
 @media(hover:none){.market-card:hover{transform:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+
+/* Clean market navigation: one consistent desktop bar, expandable mobile menu. */
+.site-header{isolation:isolate}
+.market-menu{position:static;display:flex;align-items:center;gap:6px;width:auto;max-height:none;overflow:visible;padding:8px 5vw 10px;margin:0;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;background:rgba(8,14,25,.96)}
+.market-menu .menu-group{position:relative;flex:0 0 auto;border:0}
+.market-menu .menu-group-toggle,.market-menu .menu-direct{min-height:42px;padding:10px 14px;border:1px solid transparent;border-radius:10px;font-size:13px;font-weight:750;white-space:nowrap}
+.market-menu .menu-group-toggle:hover,.market-menu .menu-direct:hover{border-color:#344963;background:#142238}
+.market-menu .menu-group-toggle span{font-size:17px;transform:rotate(-90deg)}
+.market-menu .menu-submenu{position:absolute;top:calc(100% + 5px);right:0;z-index:60;min-width:230px;margin:0;padding:7px;border:1px solid var(--line);border-radius:12px;background:#101a2a;box-shadow:0 16px 38px #0009}
+.market-menu .menu-submenu a{padding:12px 13px;color:var(--text);font-size:13px}
+.menu-toggle{display:none}
+@media(max-width:760px){
+ .menu-toggle{display:flex}
+ .market-menu{display:none;position:absolute;top:100%;right:3vw;left:3vw;z-index:60;width:auto;max-height:calc(100dvh - 76px);overflow-y:auto;overscroll-behavior:contain;align-items:stretch;flex-direction:column;gap:0;padding:9px;border:1px solid var(--line);border-radius:0 0 15px 15px;background:#101a2a;box-shadow:0 18px 40px #0009}
+ .market-menu.is-open{display:flex}
+ .market-menu .menu-group{width:100%}
+ .market-menu .menu-group-toggle,.market-menu .menu-direct{width:100%;justify-content:space-between;text-align:right}
+ .market-menu .menu-submenu{position:static;min-width:0;margin:0 10px 9px;padding:5px;border:0;border-right:2px solid var(--accent);border-radius:0;background:transparent;box-shadow:none}
+ .market-menu .menu-submenu a{padding:11px 13px}
+}
+@media(min-width:761px){.market-menu{display:flex!important}}
+body.light .market-menu{background:rgba(255,255,255,.97)}
+body.light .market-menu .menu-submenu{background:#fff}
+body.light .market-menu .menu-submenu a{color:#132033}
