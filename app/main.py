@@ -24,9 +24,9 @@ templates=Jinja2Templates(directory="templates")
 
 @app.get("/",response_class=HTMLResponse)
 async def home(request:Request):
- return templates.TemplateResponse("index.html",{"request":request,"markets":MARKETS,"futures_groups":US_FUTURES_GROUPS,"build_id":BUILD_ID})
+ return templates.TemplateResponse("index.html",{"request":request,"markets":MARKETS,"futures_groups":US_FUTURES_GROUPS,"active_market":None,"page_title":"الرئيسية","canonical_path":"/","build_id":BUILD_ID})
 
-@app.get("/health")
+@app.get("/market/{market}",response_class=HTMLResponse)\nasync def market_page(request: Request, market: str):\n if market not in MARKETS: raise HTTPException(404,"Unknown market")\n label=MARKETS[market]["label"]\n return templates.TemplateResponse("index.html",{"request":request,"markets":MARKETS,"futures_groups":US_FUTURES_GROUPS,"active_market":market,"page_title":label,"canonical_path":f"/market/{market}","build_id":BUILD_ID})\n\n@app.get("/health")
 async def health():
  return {"status":"ok","service":"STP","version":"1.1.0","build_id":BUILD_ID,"trade_source":"telegram_only"}
 
