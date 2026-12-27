@@ -1,4 +1,5 @@
 import logging
+import math
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -89,9 +90,17 @@ async def market_direction(market: str):
  try:
   rows, provider, data_status = await ticker_snapshot(market)
   rows = eligible_market_rows(market, rows)
-  bullish = sum(1 for row in rows if row.get("change_pct") is not None and float(row["change_pct"]) > 0)
-  bearish = sum(1 for row in rows if row.get("change_pct") is not None and float(row["change_pct"]) < 0)
-  total = sum(1 for row in rows if row.get("change_pct") is not None)
+  changes = []
+  for row in rows:
+   try:
+    value = float(row.get("change_pct"))
+   except (TypeError, ValueError):
+    continue
+   if math.isfinite(value):
+    changes.append(value)
+  bullish = sum(1 for value in changes if value > 0)
+  bearish = sum(1 for value in changes if value < 0)
+  total = len(changes)
   neutral = max(0, total - bullish - bearish)
   bias = market_bias(rows)
   pct = lambda n: round((n / total) * 100, 1) if total else 0
