@@ -3,7 +3,7 @@ from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from .universe import MARKETS, TIMEFRAMES, US_FUTURES_GROUPS
+from .universe import MARKETS, TIMEFRAMES, US_FUTURES_GROUPS, eligible_market_rows
 from .scanner import scan_market, market_bias
 from .market_data import ticker_snapshot
 
@@ -88,6 +88,7 @@ async def market_direction(market: str):
  if market not in MARKETS: raise HTTPException(404,"Unknown market")
  try:
   rows, provider, data_status = await ticker_snapshot(market)
+  rows = eligible_market_rows(market, rows)
   bullish = sum(1 for row in rows if row.get("change_pct") is not None and float(row["change_pct"]) > 0)
   bearish = sum(1 for row in rows if row.get("change_pct") is not None and float(row["change_pct"]) < 0)
   total = sum(1 for row in rows if row.get("change_pct") is not None)
