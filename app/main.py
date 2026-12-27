@@ -3,10 +3,10 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from .universe import MARKETS, TIMEFRAMES, US_FUTURES_GROUPS
-from .telegram import scan_telegram_market
+from .scanner import scan_market
 from .market_data import ticker_snapshot
 
-BUILD_ID = "stp-2026-12-27-market-scanner-breadth"
+BUILD_ID = "stp-2026-12-27-independent-scanner-v1"
 app=FastAPI(title="STP Global Market Terminal",version="1.1.0",description="Multi-market research and paper trading terminal")
 
 @app.middleware("http")
@@ -35,7 +35,7 @@ async def market_page(request: Request, market: str):
 
 @app.get("/health")
 async def health():
- return {"status":"ok","service":"STP","version":"1.1.0","build_id":BUILD_ID,"trade_source":"external_market_sources"}
+ return {"status":"ok","service":"STP","version":"1.2.0","build_id":BUILD_ID,"trade_source":"public_market_data"}
 
 @app.get("/api/markets")
 async def markets(): return {"markets":MARKETS,"timeframes":list(TIMEFRAMES),"futures_groups":US_FUTURES_GROUPS}
@@ -60,9 +60,15 @@ async def market_direction(market: str):
    "total":0,"bullish":0,"bearish":0,"neutral":0,"error":str(exc)[:200]})
 
 @app.get("/api/scan/{market}")
-async def scan(market: str, interval_hours: int = 24, timeframe: str = "1h", limit: int = 30):
+async def scan(market: str, interval_hours: int = 24, timeframe: str = "1h", limit: int = 40):
  if market not in MARKETS: raise HTTPException(404,"Unknown market")
  if interval_hours not in (12,24): raise HTTPException(400,"interval_hours must be 12 or 24")
- try: return await scan_telegram_market(market, interval_hours)
+ if timeframe not in TIMEFRAMES: raise HTTPException(400,"Unsupported timeframe")
+ try:
+  return await scan_market(market, interval_hours, timeframe, limit)
+ except ValueError as exc:
+  raise HTTPException(400,str(exc))
  except Exception as exc:
-  return JSONResponse(status_code=503,content={"market":market,"source":"external_market_sources","data_status":"unavailable","signals":[],"count":0,"error":str(exc)[:240]})
+  return JSONResponse(status_code=503,content={"market":market,"timeframe":timeframe,
+   "data_status":"unavailable","signals":[],"count":0,"scanned":0,
+   "message":"تعذر فحص بيانات السوق حالياً","error":str(exc)[:200]})
