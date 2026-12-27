@@ -1,3 +1,4 @@
+import logging
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
@@ -34,12 +35,13 @@ async def market_page(request: Request, market: str):
  return templates.TemplateResponse("index.html",{"request":request,"markets":MARKETS,"futures_groups":US_FUTURES_GROUPS,"active_market":market,"page_title":label,"canonical_path":f"/market/{market}","canonical_url":str(request.base_url).rstrip("/")+f"/market/{market}","build_id":BUILD_ID})
 
 @app.get("/robots.txt", response_class=PlainTextResponse)
-async def robots():
- return "User-agent: *\\nAllow: /\\nDisallow: /api/\\nSitemap: https://web--mudarib-abo-saud--bn5qcyddt9b4.code.run/sitemap.xml\\n"
+async def robots(request: Request):
+ base = str(request.base_url).rstrip("/")
+ return f"User-agent: *\\nAllow: /\\nDisallow: /api/\\nSitemap: {base}/sitemap.xml\\n"
 
 @app.get("/sitemap.xml")
-async def sitemap():
- base = "https://web--mudarib-abo-saud--bn5qcyddt9b4.code.run"
+async def sitemap(request: Request):
+ base = str(request.base_url).rstrip("/")
  paths = ["/"] + [f"/market/{key}" for key in MARKETS]
  urls = "".join(f"<url><loc>{base}{path}</loc></url>" for path in paths)
  xml = '<?xml version="1.0" encoding="UTF-8"?>' + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls + '</urlset>'
@@ -67,9 +69,10 @@ async def market_direction(market: str):
    "bullish_pct":pct(bullish),"bearish_pct":pct(bearish),"neutral_pct":pct(neutral),
    "basis":"نسبة التغير السعري اليومي للأدوات التي أعادها مزود البيانات",
    "updated_at":__import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()}
- except Exception as exc:
+ except Exception:
+  logging.exception("Market breadth provider failed for %s", market)
   return JSONResponse(status_code=503,content={"market":market,"data_status":"unavailable",
-   "total":0,"bullish":0,"bearish":0,"neutral":0,"error":str(exc)[:200]})
+   "total":0,"bullish":0,"bearish":0,"neutral":0,"error":"Market data temporarily unavailable"})
 
 @app.get("/api/scan/{market}")
 async def scan(market: str, interval_hours: int = 24, timeframe: str = "1h", limit: int = 40):
@@ -80,7 +83,8 @@ async def scan(market: str, interval_hours: int = 24, timeframe: str = "1h", lim
   return await scan_market(market, interval_hours, timeframe, limit)
  except ValueError as exc:
   raise HTTPException(400,str(exc))
- except Exception as exc:
+ except Exception:
+  logging.exception("Market scan failed for %s %s", market, timeframe)
   return JSONResponse(status_code=503,content={"market":market,"timeframe":timeframe,
    "data_status":"unavailable","signals":[],"count":0,"scanned":0,
-   "message":"تعذر فحص بيانات السوق حالياً","error":str(exc)[:200]})
+   "message":"تعذر فحص بيانات السوق حالياً","error":"Market data temporarily unavailable"})
