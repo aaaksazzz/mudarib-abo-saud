@@ -121,9 +121,14 @@ async def _complete_from_technical(market, signal):
             result["completion_status"] = "not_confirmed_by_technical_data"
             signal["result"] = result
             return signal
-        for field in ("entry","stop","targets"):
-            if result.get(field) is None or result.get(field)==[]:
+        for field in ("entry","stop"):
+            if result.get(field) is None:
                 result[field] = technical[field]
+        if not result.get("targets"):
+            entry, stop = float(result["entry"]), float(result["stop"])
+            risk = abs(entry-stop)
+            sign = 1 if result.get("direction") == "BUY" else -1
+            result["targets"] = [round(entry + sign*risk*multiple, 8) for multiple in (1.5,2.5,3.5)]
         result["completion_source"] = "telegram_plus_technical"
         result["technical_method"] = technical.get("method")
         result["timeframe"] = timeframe
