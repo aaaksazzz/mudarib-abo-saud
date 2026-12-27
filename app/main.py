@@ -37,7 +37,7 @@ async def market_page(request: Request, market: str):
 @app.get("/robots.txt", response_class=PlainTextResponse)
 async def robots(request: Request):
  base = str(request.base_url).rstrip("/")
- return "\\n".join(["User-agent: *", "Allow: /", "Disallow: /api/", f"Sitemap: {base}/sitemap.xml", ""])
+ return "\n".join(["User-agent: *", "Allow: /", "Disallow: /api/", f"Sitemap: {base}/sitemap.xml", ""])
 
 @app.get("/sitemap.xml")
 async def sitemap(request: Request):
