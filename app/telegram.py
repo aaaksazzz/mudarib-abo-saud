@@ -30,7 +30,7 @@ def _market_match(market, text, symbol):
     s = (symbol or "").upper()
     if market in ("crypto_spot", "crypto_futures"):
         crypto = bool(re.search(r"(USDT|USDC|BTC|ETH|BINANCE|CRYPTO|كريبتو|عملات رقمية)", s+" "+t))
-        futures = bool(re.search(r"(FUTURES|PERP|PERPETUAL|LEVERAGE|\\b[0-9]{1,3}X\\b|فيوتشر|عقود|رافعة|\\bLONG\\b|\\bSHORT\\b|لونغ|شورت)", t+" "+s))
+        futures = bool(re.search(r"(FUTURES|PERP|PERPETUAL|LEVERAGE|\b[0-9]{1,3}X\b|فيوتشر|عقود|رافعة|\bLONG\b|\bSHORT\b|لونغ|شورت)", t+" "+s))
         spot = bool(re.search(r"(SPOT|فوري)", t))
         return crypto and (futures if market == "crypto_futures" else (spot or not futures))
     if market == "us_stocks":
@@ -47,14 +47,14 @@ def _market_match(market, text, symbol):
 
 def _extract(text, channel, msg_id, sent_at):
     clean = text.replace(",", "")
-    sym = re.search(r"(?:\\$|\\b(?:SYMBOL|TICKER|الرمز|السهم)\\s*[:=]?\\s*)([A-Z0-9!]{2,15}(?:[/_-][A-Z0-9]{2,8})?)", clean, re.I)
+    sym = re.search(r"(?:\$|\b(?:SYMBOL|TICKER|الرمز|السهم)\s*[:=]?\s*)([A-Z0-9!]{2,15}(?:[/_-][A-Z0-9]{2,8})?)", clean, re.I)
     if not sym:
-        sym = re.search(r"\\b([A-Z]{2,8}(?:USDT|USDC|USD|PERP))\\b", clean)
+        sym = re.search(r"\b([A-Z]{2,8}(?:USDT|USDC|USD|PERP))\b", clean)
     if not sym:
         # Saudi Tadawul symbols are four-digit numeric tickers.
-        sym = re.search(r"(?:\\b(?:SYMBOL|TICKER|الرمز|السهم)\\s*[:=]?\\s*)(\\d{4})\\b", clean, re.I)
+        sym = re.search(r"(?:\b(?:SYMBOL|TICKER|الرمز|السهم)\s*[:=]?\s*)(\d{4})\b", clean, re.I)
     if not sym and re.search(r"(?:تاسي|تداول السعودية|السوق السعودي|TADAWUL|SAUDI)", clean, re.I):
-        sym = re.search(r"\\b(\\d{4})\\b", clean)
+        sym = re.search(r"\b(\d{4})\b", clean)
     symbol = sym.group(1).upper() if sym else ""
     upper = clean.upper()
     if re.search(r"\b(SELL|SHORT)\b|بيع|هبوط|شورت", upper, re.I): direction = "SELL"
@@ -72,11 +72,11 @@ def _extract(text, channel, msg_id, sent_at):
     stop = price([r"(?:STOP(?:\s*LOSS)?|SL|وقف(?:\s*الخسارة)?)\s*[:=@-]?\s*([0-9]+(?:\.[0-9]+)?)"])
     targets = []
     for n in (1,2,3):
-        v = price([r"(?:TP\\s*"+str(n)+r"|TARGET\\s*"+str(n)+r"|الهدف\\s*"+str(n)+r")\\s*[:=@-]?\\s*([0-9]+(?:\\.[0-9]+)?)"])
+        v = price([r"(?:TP\s*"+str(n)+r"|TARGET\s*"+str(n)+r"|الهدف\s*"+str(n)+r")\s*[:=@-]?\s*([0-9]+(?:\.[0-9]+)?)"])
         if v is not None: targets.append(v)
     # Accept common unnumbered target labels without fabricating missing targets.
     if not targets:
-        v = price([r"(?:TP|TAKE\\s*PROFIT|TARGET|الهدف)\\s*[:=@-]?\\s*([0-9]+(?:\\.[0-9]+)?)"])
+        v = price([r"(?:TP|TAKE\s*PROFIT|TARGET|الهدف)\s*[:=@-]?\s*([0-9]+(?:\.[0-9]+)?)"])
         if v is not None: targets.append(v)
     if entry is None or stop is None or not targets or not symbol: return None
     tf = re.search(r"\b(15M|30M|1H|2H|4H|1D|1W|1M)\b", upper)
