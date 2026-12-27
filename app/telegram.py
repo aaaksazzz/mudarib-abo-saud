@@ -108,9 +108,13 @@ async def _complete_from_technical(market, signal):
             if market == "saudi" and not yahoo_symbol.endswith(".SR"):
                 yahoo_symbol += ".SR"
             elif market == "forex_metals" and yahoo_symbol in ("XAUUSD","XAGUSD"):
-                yahoo_symbol = "GC=F" if yahoo_symbol=="XAUUSD" else "SI=F"
+                yahoo_symbol += "=X"
             elif market == "forex_metals" and len(yahoo_symbol)==6 and yahoo_symbol.isalpha():
                 yahoo_symbol += "=X"
+            elif market == "us_futures":
+                yahoo_symbol = {"ES1!":"ES=F","NQ1!":"NQ=F","YM1!":"YM=F",
+                    "RTY1!":"RTY=F","GC1!":"GC=F","SI1!":"SI=F",
+                    "CL1!":"CL=F"}.get(yahoo_symbol, yahoo_symbol)
             candles = await asyncio.to_thread(history, yahoo_symbol, timeframe)
         technical = analyze(candles)
         if technical.get("status") != "candidate" or technical.get("direction") != result.get("direction"):
