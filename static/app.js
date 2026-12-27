@@ -3,9 +3,46 @@ function interval(){return Number($("#interval")?.value||24)}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function number(v){return v==null?"—":esc(v)}
 function strength(a){const d=a.diagnostics||{};return Math.round((Number(a.confidence)||0)+Math.min(Number(d.adx14)||0,40)*.35+(d.volume_confirmed?5:0))}
-function render(d){if(nextScanTimer)clearTimeout(nextScanTimer);if(d.next_scan_at){const delay=Math.max(1000,new Date(d.next_scan_at).getTime()-Date.now());nextScanTimer=setTimeout(()=>{if(!document.hidden)load()},delay)}const body=$("#recommendation-cards"),status=$("#status"),trend=$("#trending");if(!body||!status||!trend)return;const signals=[...(d.signals||[])],symbols=d.scanned_symbols||[];signals.sort((x,y)=>{const a=x.result||{},b=y.result||{};return strength(b)-strength(a)||(Number(b.diagnostics?.adx14)||0)-(Number(a.diagnostics?.adx14)||0)});status.textContent=(d.message||"اكتمل الفحص")+" · المفحوص: "+(d.scanned??0)+" / "+(d.universe_size??0)+" مؤهلة من "+(d.provider_universe_size??d.universe_size??0)+(d.cached?" · نتائج محفوظة":"")+(d.next_scan_at?" · الفحص القادم: "+new Date(d.next_scan_at).toLocaleString("ar-SA"):"");trend.innerHTML=symbols.length?symbols.map(x=>'<span class="chip">'+esc(x)+'</span>').join(""):"لا توجد أدوات متاحة للفحص";$("#recommendation-count").textContent=signals.length+" فرصة";body.innerHTML=signals.length?signals.map((x,i)=>{const a=x.result||{},diag=a.diagnostics||{},buy=a.direction==="BUY",dir=buy?"شراء":"بيع",tone=buy?"buy":"sell",targets=a.targets||[],why=a.reason||"اجتازت شروط الفحص الفني";const adx=diag.adx14==null?"—":Number(diag.adx14).toFixed(1),agree=buy?(diag.bullish_votes??"—"):(diag.bearish_votes??"—"),power=strength(a);return '<article class="signal-card '+tone+'"><div class="signal-card-top"><div class="signal-rank">#'+(i+1)+'</div><div class="signal-symbol"><b>'+esc(x.symbol)+'</b><small>فاصل '+esc(a.timeframe||d.timeframe||"—")+' · تأكيد '+esc(a.higher_timeframe||"—")+'</small></div><span class="signal-direction">'+dir+'</span></div><div class="signal-strength"><div><span>قوة التوافق الفني</span><b>'+power+'</b></div><div class="strength-track"><i style="width:'+Math.min(100,Math.max(0,power/119*100))+'%"></i></div><small>توافق المؤشرات: '+number(a.confidence)+'% · ADX: '+adx+' · '+(diag.volume_confirmed?"حجم التداول مؤكد":"تأكيد الحجم غير متوفر")+'</small></div><div class="signal-levels"><div><span>الدخول</span><b>'+number(a.entry)+'</b></div><div><span>وقف الخسارة</span><b>'+number(a.stop)+'</b></div><div><span>العائد / المخاطرة</span><b>'+number(a.risk_reward)+'R</b></div></div><div class="signal-targets"><span>الأهداف</span>'+[0,1,2].map(k=>'<div><small>TP'+(k+1)+'</small><b>'+(targets[k]==null?"—":number(targets[k]))+'</b></div>').join("")+'</div><div class="signal-reason"><b>سبب ظهور الفرصة</b><p>'+esc(why)+'</p><small>اتفاق الاتجاه: '+agree+'/5 مؤشرات · '+(buy?"ميل صاعد":"ميل هابط")+'</small></div><div class="signal-card-foot"><span>بحث فني · تداول ورقي</span><span>ترتيب القوة '+(i+1)+'</span></div></article>'}).join(""):'<div class="empty-state"><b>لا توجد توصيات مؤكدة حالياً</b><span>لن نعرض صفقات مصطنعة. راجع الفاصل أو انتظر اكتمال الشموع وتوافق الاتجاه.</span></div>'}
-async function loadBreadth(){if(!current||!$("#breadth-total"))return;try{const r=await fetch('/api/market-direction/'+current,{cache:"no-store"}),d=await r.json();if(!r.ok)throw Error(d.error||"تعذر جلب الاتجاه");$("#breadth-bullish").textContent=d.bullish??0;$("#breadth-bearish").textContent=d.bearish??0;$("#breadth-neutral").textContent=d.neutral??0;$("#breadth-total").textContent=d.total??0;$("#breadth-bullish-pct").textContent=(d.bullish_pct??0)+"%";$("#breadth-bearish-pct").textContent=(d.bearish_pct??0)+"%";$("#breadth-neutral-pct").textContent=(d.neutral_pct??0)+"%";$("#breadth-bullish-bar").style.width=(d.bullish_pct??0)+"%";$("#breadth-neutral-bar").style.width=(d.neutral_pct??0)+"%";$("#breadth-bearish-bar").style.width=(d.bearish_pct??0)+"%";$("#breadth-basis").textContent=(d.basis||"")+(d.provider?" · المصدر: "+d.provider:"");$("#breadth-updated").textContent=d.updated_at?new Date(d.updated_at).toLocaleTimeString("ar-SA"):"";const up=Number(d.bullish_pct)||0,down=Number(d.bearish_pct)||0,available=d.data_status!=="unavailable"&&Number(d.total)>0,dir=!available?"غير متاح":d.direction==="BUY"?"صاعد":d.direction==="SELL"?"هابط":"متوازن",hero=$("#market-direction-hero");hero.classList.remove("bullish","bearish","balanced");hero.classList.add(dir==="صاعد"?"bullish":dir==="هابط"?"bearish":"balanced");$("#market-direction-label").textContent=dir;$("#market-direction-detail").textContent=available?("الصعود "+up+"% · الهبوط "+down+"% · المحايد "+(d.neutral_pct??0)+"% · "+(d.total??0)+" أداة"):"لا تتوفر بيانات كافية لتحديد الاتجاه";}catch(e){$("#breadth-updated").textContent="بيانات الاتجاه غير متاحة حالياً";$("#breadth-basis").textContent=e.message;$("#market-direction-label").textContent="الاتجاه غير متاح";$("#market-direction-detail").textContent="لا نستنتج اتجاهاً دون بيانات مؤكدة";}}
-async function load(){if(!current||busy||!$("#recommendation-cards"))return;busy=true;const body=$("#recommendation-cards"),status=$("#status");body.innerHTML='<div class="empty-state">جاري تحليل السوق وترتيب الفرص…</div>';try{const r=await fetch('/api/scan/'+current+'?interval_hours='+interval()+'&timeframe='+encodeURIComponent($("#timeframe")?.value||"1h")+'&limit=40',{cache:"no-store"}),d=await r.json();if(!r.ok)throw Error(d.error||"تعذر تحديث بيانات السوق");render(d)}catch(e){status.textContent="تعذر تحديث بيانات السوق: "+e.message;body.innerHTML='<div class="empty-state">تعذر جلب البيانات حالياً. حاول التحديث لاحقاً.</div>'}finally{busy=false}}
+function render(d){
+ if(nextScanTimer)clearTimeout(nextScanTimer);
+ if(d.next_scan_at){const delay=Math.max(1000,new Date(d.next_scan_at).getTime()-Date.now());nextScanTimer=setTimeout(()=>{if(!document.hidden)load()},delay)}
+ const body=$("#recommendation-cards");if(!body)return;
+ const bias=d.market_bias;
+ const signals=(d.signals||[]).filter(x=>x.result&&x.result.direction===bias);
+ signals.sort((x,y)=>strength(y.result)-strength(x.result));
+ body.innerHTML=signals.length?signals.map(x=>{
+  const a=x.result||{},buy=a.direction==="BUY",tone=buy?"buy":"sell",direction=buy?"شراء":"بيع",targets=a.targets||[];
+  return '<article class="signal-card '+tone+'"><div class="signal-card-top"><div class="signal-symbol"><b>'+esc(x.symbol)+'</b><small>الفاصل '+esc(a.timeframe||d.timeframe||"—")+'</small></div><span class="signal-direction">'+direction+'</span></div><div class="signal-levels"><div><span>الدخول</span><b>'+number(a.entry)+'</b></div><div><span>وقف الخسارة</span><b>'+number(a.stop)+'</b></div></div><div class="signal-targets"><span>الأهداف</span>'+[0,1,2].map(k=>'<div><small>TP'+(k+1)+'</small><b>'+(targets[k]==null?"—":number(targets[k]))+'</b></div>').join("")+'</div></article>'
+ }).join(""):'<div class="empty-state"><b>لا توجد توصيات مؤكدة حالياً</b><span>ستظهر الصفقات عند توافقها مع اتجاه السوق واكتمال شروطها.</span></div>';
+}
+async function loadBreadth(){
+ if(!current||!$("#market-direction-label"))return;
+ try{
+  const r=await fetch('/api/market-direction/'+current,{cache:"no-store"}),d=await r.json();
+  if(!r.ok)throw Error(d.error||"تعذر جلب الاتجاه");
+  const available=d.data_status!=="unavailable"&&Number(d.total)>0;
+  const direction=!available||d.direction==="UNAVAILABLE"?"غير متاح":d.direction==="BUY"?"صاعد":d.direction==="SELL"?"هابط":"متوازن";
+  const hero=$("#market-direction-hero");
+  hero.classList.remove("bullish","bearish","balanced");
+  hero.classList.add(direction==="صاعد"?"bullish":direction==="هابط"?"bearish":"balanced");
+  $("#market-direction-label").textContent=direction;
+ }catch(e){
+  $("#market-direction-label").textContent="غير متاح";
+  $("#market-direction-hero").classList.remove("bullish","bearish","balanced");
+ }
+}
+async function load(){
+ if(!current||busy||!$("#recommendation-cards"))return;
+ busy=true;const body=$("#recommendation-cards");
+ body.innerHTML='<div class="empty-state">جارٍ تحديث التوصيات…</div>';
+ try{
+  const r=await fetch('/api/scan/'+current+'?interval_hours='+interval()+'&timeframe='+encodeURIComponent($("#timeframe")?.value||"1h")+'&limit=40',{cache:"no-store"}),d=await r.json();
+  if(!r.ok)throw Error(d.error||"تعذر تحديث التوصيات");
+  render(d);
+ }catch(e){
+  body.innerHTML='<div class="empty-state"><b>تعذر تحميل التوصيات</b><span>حاول التحديث لاحقاً.</span></div>';
+ }finally{busy=false}
+}
 const menu=$("#market-menu"),toggle=$("#menu-toggle");function closeMenu(){if(menu)menu.hidden=true;if(toggle)toggle.setAttribute("aria-expanded","false")}function openMenu(){if(menu)menu.hidden=false;if(toggle)toggle.setAttribute("aria-expanded","true")}
 if(toggle)toggle.addEventListener("click",()=>menu.hidden?openMenu():closeMenu());const heroMenu=$("#hero-menu");if(heroMenu)heroMenu.addEventListener("click",openMenu);
 document.querySelectorAll(".menu-group-toggle").forEach(b=>b.addEventListener("click",()=>{const sub=b.nextElementSibling,opening=sub.hidden;document.querySelectorAll(".menu-submenu").forEach(x=>x.hidden=true);document.querySelectorAll(".menu-group-toggle").forEach(x=>x.setAttribute("aria-expanded","false"));sub.hidden=!opening;b.setAttribute("aria-expanded",String(opening))}));
