@@ -149,8 +149,8 @@ async def scan_telegram_market(market, interval_hours):
                             if key in seen: continue
                             seen.add(key); scanned += 1
                             search_meta["joined_search_fallbacks"] += 1
-                            candidates = set(re.findall(r"(?<![A-Z0-9])\\$?([A-Z]{2,12}(?:USDT|USDC|PERP)?)(?![A-Z0-9])", text_body.upper()))
-                            candidates.update(re.findall(r"(?<!\\d)(\\d{4})(?!\\d)", text_body))
+                            candidates = set(re.findall(r"(?<![A-Z0-9])\$?([A-Z]{2,12}(?:USDT|USDC|PERP)?)(?![A-Z0-9])", text_body.upper()))
+                            candidates.update(re.findall(r"(?<!\d)(\d{4})(?!\d)", text_body))
                             for ticker in candidates:
                                 if not _market_match(market, text_body, ticker): continue
                                 stat = mention_stats.setdefault(ticker, {"mention_count":0,"channels":set(),"views":0,"forwards":0,"replies":0,"last_mentioned":sent_at.isoformat()})
