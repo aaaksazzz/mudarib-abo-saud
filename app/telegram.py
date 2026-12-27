@@ -180,11 +180,59 @@ async def scan_telegram_market(market, interval_hours):
         signals, scanned, seen, mention_stats, errors = [], 0, set(), {}, []
         cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
         search_terms = _global_search_terms(market)
-        search_meta = {"scope":"global_public_posts","queries":search_terms,"skipped_paid_queries":0}
+        search_meta = {"scope":"configured_channels_plus_global_public_posts","queries":search_terms,"skipped_paid_queries":0}
+        channel_scan = {"configured": len(status["channels"]), "scanned_channels": 0,
+                        "messages": 0, "errors": []}
         try:
             await client.connect()
             if not await client.is_user_authorized():
                 raise RuntimeError("جلسة تيليجرام غير مصادق عليها؛ حدّث TELEGRAM_SESSION")
+
+            # Scan explicitly configured Telegram channels first, independently
+            # of Telegram's global-post search quota.
+            for channel_ref in status["channels"]:
+                try:
+                    entity = await client.get_entity(channel_ref)
+                    channel_label = (getattr(entity, "username", None)
+                                     or getattr(entity, "title", None) or channel_ref)
+                    channel_scan["scanned_channels"] += 1
+                    async for msg in client.iter_messages(entity, limit=1000):
+                        sent_at = getattr(msg, "date", None)
+                        if not sent_at:
+                            continue
+                        sent_at = (sent_at.replace(tzinfo=timezone.utc) if sent_at.tzinfo is None
+                                   else sent_at.astimezone(timezone.utc))
+                        if sent_at < cutoff:
+                            break
+                        text_body = getattr(msg, "message", None) or ""
+                        if not text_body:
+                            continue
+                        key = (str(getattr(msg, "peer_id", channel_ref)), getattr(msg, "id", None))
+                        if key in seen:
+                            continue
+                        seen.add(key)
+                        scanned += 1
+                        channel_scan["messages"] += 1
+                        candidates = set(re.findall(r"(?<![A-Z0-9])\\$?([A-Z]{2,12}(?:USDT|USDC|PERP)?)(?![A-Z0-9])", text_body.upper()))
+                        candidates.update(re.findall(r"(?<!\\d)(\\d{4})(?!\\d)", text_body))
+                        for ticker in candidates:
+                            if not _market_match(market, text_body, ticker):
+                                continue
+                            stat = mention_stats.setdefault(ticker, {
+                                "mention_count": 0, "channels": set(), "views": 0,
+                                "forwards": 0, "replies": 0, "last_mentioned": sent_at.isoformat()})
+                            stat["mention_count"] += 1
+                            stat["channels"].add(channel_label)
+                            stat["views"] += int(getattr(msg, "views", 0) or 0)
+                            stat["forwards"] += int(getattr(msg, "forwards", 0) or 0)
+                            stat["replies"] += int(getattr(getattr(msg, "replies", None), "replies", 0) or 0)
+                            stat["last_mentioned"] = max(stat["last_mentioned"], sent_at.isoformat())
+                        item = _extract(text_body, channel_label, getattr(msg, "id", None), sent_at)
+                        if item and _market_match(market, text_body, item["symbol"]):
+                            signals.append(item)
+                except Exception as exc:
+                    channel_scan["errors"].append(str(channel_ref) + ": " + type(exc).__name__ + ": " + str(exc)[:120])
+
             for term in search_terms:
                 try:
                     flood = await client(functions.channels.CheckSearchPostsFloodRequest(query=term))
@@ -284,10 +332,14 @@ async def scan_telegram_market(market, interval_hours):
         elif errors and not scanned:
             data_status="search_error"; message="تعذر إكمال البحث العام: "+errors[0]
         else:
-            data_status="available"; message="اكتمل البحث العام في المنشورات العامة المتاحة" if scanned else "لم تظهر نتائج مطابقة خلال فترة البحث المحددة"
+            data_status="available"
+            message=("اكتمل فحص القنوات المحددة والمنشورات العامة المتاحة" if scanned
+                     else "لم تظهر رسائل مطابقة خلال آخر 24 ساعة في القنوات المحددة")
         payload={"market":market,"data_status":data_status,"scanned":scanned,"count":len(signals),"signals":signals,
-            "trending":trending,"cached":False,"interval_hours":interval_hours,"search_scope":"global_public_posts",
-            "search_meta":search_meta,"freshness_window_hours":24,"message":message}
+            "trending":trending,"cached":False,"interval_hours":interval_hours,
+            "search_scope":"configured_channels_plus_global_public_posts",
+            "channel_scan":channel_scan,"search_meta":search_meta,
+            "freshness_window_hours":24,"message":message}
         con=_db()
         con.execute("INSERT INTO market_scans(market,scanned_at,interval_hours,payload) VALUES(?,?,?,?) ON CONFLICT(market) DO UPDATE SET scanned_at=excluded.scanned_at,interval_hours=excluded.interval_hours,payload=excluded.payload",
             (market,now,interval_hours,json.dumps(payload,ensure_ascii=False)))

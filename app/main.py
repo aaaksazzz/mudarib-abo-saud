@@ -43,7 +43,7 @@ async def markets(): return {"markets":MARKETS,"timeframes":list(TIMEFRAMES),"fu
 async def telegram(): return telegram_status()
 
 @app.get("/api/telegram/scan/{market}")
-async def telegram_scan(market: str, interval_hours: int = 12):
+async def telegram_scan(market: str, interval_hours: int = 24):
  if market not in MARKETS: raise HTTPException(404,"Unknown market")
  if interval_hours not in (12,24): raise HTTPException(400,"interval_hours must be 12 or 24")
  try: return await scan_telegram_market(market, interval_hours)
