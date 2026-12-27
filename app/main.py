@@ -7,8 +7,8 @@ from .universe import MARKETS, TIMEFRAMES, US_FUTURES_GROUPS
 from .scanner import scan_market
 from .market_data import ticker_snapshot
 
-BUILD_ID = "stp-2026-12-27-independent-scanner-v1"
-app=FastAPI(title="STP Global Market Terminal",version="1.2.0",description="Multi-market research and paper trading terminal")
+BUILD_ID = "stp-2026-12-27-site-audit-v2"
+app=FastAPI(title="STP Global Market Terminal",version="1.3.0",description="Multi-market research and paper trading terminal")
 
 @app.middleware("http")
 async def prevent_stale_cache(request: Request, call_next):
@@ -49,7 +49,7 @@ async def sitemap(request: Request):
 
 @app.get("/health")
 async def health():
- return {"status":"ok","service":"STP","version":"1.2.0","build_id":BUILD_ID,"trade_source":"public_market_data"}
+ return {"status":"ok","service":"STP","version":"1.3.0","build_id":BUILD_ID,"trade_source":"public_market_data"}
 
 @app.get("/api/markets")
 async def markets(): return {"markets":MARKETS,"timeframes":list(TIMEFRAMES),"futures_groups":US_FUTURES_GROUPS}
