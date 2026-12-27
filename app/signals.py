@@ -1,4 +1,5 @@
 from statistics import mean, pstdev
+import math
 
 
 def _ema(values, period):
@@ -101,6 +102,10 @@ def analyze(candles):
     highs = [float(x["high"]) for x in candles]
     lows = [float(x["low"]) for x in candles]
     volumes = [float(x.get("volume", 0) or 0) for x in candles]
+    if any(not math.isfinite(v) for values in (closes, highs, lows, volumes) for v in values):
+        return {"status":"invalid_data","reason":"بيانات الأسعار أو الأحجام غير صالحة"}
+    if any(price <= 0 for price in closes) or any(h < l for h, l in zip(highs, lows)):
+        return {"status":"invalid_data","reason":"ترتيب أسعار الشموع غير صالح"}
     e20, e50 = _ema(closes, 20), _ema(closes, 50)
     macd_line = [a-b for a,b in zip(_ema(closes,12), _ema(closes,26))]
     macd_signal = _ema(macd_line,9)
