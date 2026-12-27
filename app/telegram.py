@@ -38,7 +38,7 @@ def _market_match(market, text, symbol):
     if market == "saudi":
         return bool(re.search(r"(TADAWUL|SAUDI|السوق السعودي|تاسي|تداول السعودية|\b\d{4}\b)", t+" "+s))
     if market == "us_futures":
-        return bool(re.search(r"(CME|COMEX|NYMEX|ES1!?|NQ1!?|YM1!?|RTY1!?|CL1!?|GC1!?|SI1!?|US FUTURES|عقود أمريكية)", t+" "+s))
+        return bool(re.search(r"(CME|COMEX|NYMEX|\\b(?:ES|NQ|YM|RTY|CL|GC|SI)\\b|ES1!?|NQ1!?|YM1!?|RTY1!?|CL1!?|GC1!?|SI1!?|US FUTURES|عقود أمريكية)", t+" "+s))
     if market == "forex_metals":
         return bool(re.search(r"(FOREX|FX|XAU|XAG|GOLD|SILVER|EURUSD|GBPUSD|USDJPY|AUDUSD|فوركس|ذهب|فضة)", t+" "+s))
     if market == "options":
