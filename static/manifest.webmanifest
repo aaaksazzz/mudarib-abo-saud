@@ -1,0 +1,66 @@
+{
+  "id": "/",
+  "name": "STP Smart Trading Pro",
+  "short_name": "STP",
+  "description": "محطة الأسواق العالمية للتحليل ومتابعة الأسواق",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui",
+    "browser"
+  ],
+  "orientation": "any",
+  "background_color": "#080e19",
+  "theme_color": "#080e19",
+  "categories": [
+    "finance",
+    "business"
+  ],
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "الكريبتو الفوري",
+      "short_name": "كريبتو",
+      "url": "/market/crypto_spot",
+      "icons": [
+        {
+          "src": "/static/icon.svg",
+          "sizes": "any"
+        }
+      ]
+    },
+    {
+      "name": "السوق السعودي",
+      "short_name": "السعودي",
+      "url": "/market/saudi",
+      "icons": [
+        {
+          "src": "/static/icon.svg",
+          "sizes": "any"
+        }
+      ]
+    },
+    {
+      "name": "الأسهم الأمريكية",
+      "short_name": "أمريكي",
+      "url": "/market/us_stocks",
+      "icons": [
+        {
+          "src": "/static/icon.svg",
+          "sizes": "any"
+        }
+      ]
+    }
+  ]
+}

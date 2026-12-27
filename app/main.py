@@ -1,14 +1,14 @@
 import logging
 from fastapi import FastAPI, Request, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from .universe import MARKETS, TIMEFRAMES, US_FUTURES_GROUPS
 from .scanner import scan_market
 from .market_data import ticker_snapshot
 
-BUILD_ID = "stp-2026-12-27-site-audit-v2"
-app=FastAPI(title="STP Global Market Terminal",version="1.3.0",description="Multi-market research and paper trading terminal")
+BUILD_ID = "stp-2026-12-27-responsive-pwa-v1"
+app=FastAPI(title="STP Global Market Terminal",version="1.4.0",description="Multi-market research and paper trading terminal")
 
 @app.middleware("http")
 async def prevent_stale_cache(request: Request, call_next):
@@ -47,9 +47,16 @@ async def sitemap(request: Request):
  xml = '<?xml version="1.0" encoding="UTF-8"?>' + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls + '</urlset>'
  return PlainTextResponse(xml, media_type="application/xml")
 
+@app.get("/sw.js", include_in_schema=False)
+async def service_worker():
+ response = FileResponse("static/sw.js", media_type="application/javascript")
+ response.headers["Service-Worker-Allowed"] = "/"
+ response.headers["Cache-Control"] = "no-cache"
+ return response
+
 @app.get("/health")
 async def health():
- return {"status":"ok","service":"STP","version":"1.3.0","build_id":BUILD_ID,"trade_source":"public_market_data"}
+ return {"status":"ok","service":"STP","version":"1.4.0","build_id":BUILD_ID,"trade_source":"public_market_data"}
 
 @app.get("/api/markets")
 async def markets(): return {"markets":MARKETS,"timeframes":list(TIMEFRAMES),"futures_groups":US_FUTURES_GROUPS}
