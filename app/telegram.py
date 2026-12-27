@@ -113,6 +113,7 @@ async def scan_telegram_market(market, interval_hours):
         try:
             from telethon import TelegramClient, functions, types
             from telethon.sessions import StringSession
+            from telethon.sessions import StringSession
         except ImportError as exc:
             raise RuntimeError("حزمة Telethon غير مثبتة؛ أعد نشر المتطلبات") from exc
         client = TelegramClient(StringSession(os.environ["TELEGRAM_SESSION"]),
