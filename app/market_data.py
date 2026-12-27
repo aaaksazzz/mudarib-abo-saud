@@ -14,12 +14,28 @@ async def binance_symbols(futures=False):
  return [x["symbol"] for x in data.get("symbols",[]) if x.get("status")=="TRADING" and x.get("quoteAsset")=="USDT" and (not futures or x.get("contractType")=="PERPETUAL") and not any(k in x["symbol"] for k in ["UPUSDT","DOWNUSDT","BULLUSDT","BEARUSDT"])]
 
 def history(symbol, timeframe="1h", period=None):
- interval=TIMEFRAMES.get(timeframe,"1h")
+ interval="60m" if timeframe=="4h" else TIMEFRAMES.get(timeframe,"1h")
  if period is None: period={"15m":"7d","1h":"1mo","4h":"3mo","1d":"1y","1w":"5y","1M":"10y"}.get(timeframe,"1mo")
  df=yf.Ticker(symbol).history(period=period,interval=interval,auto_adjust=False)
  if df is None or df.empty: return []
  df=df.dropna(subset=["Open","High","Low","Close"])
- return [{"time":int(i.timestamp()),"open":float(r.Open),"high":float(r.High),"low":float(r.Low),"close":float(r.Close),"volume":float(r.Volume or 0)} for i,r in df.iterrows()]
+ rows=[{"time":int(i.timestamp()),"open":float(r.Open),"high":float(r.High),"low":float(r.Low),"close":float(r.Close),"volume":float(r.Volume or 0)} for i,r in df.iterrows()]
+ if timeframe != "4h":
+  return rows
+ # Yahoo exposes hourly bars; aggregate four UTC hours into 4h candles.
+ grouped={}
+ for row in rows:
+  bucket=row["time"]//14400
+  candle=grouped.get(bucket)
+  if candle is None:
+   grouped[bucket]={"time":bucket*14400,"open":row["open"],"high":row["high"],
+    "low":row["low"],"close":row["close"],"volume":row["volume"]}
+  else:
+   candle["high"]=max(candle["high"],row["high"])
+   candle["low"]=min(candle["low"],row["low"])
+   candle["close"]=row["close"]
+   candle["volume"]+=row["volume"]
+ return [grouped[key] for key in sorted(grouped)]
 
 async def binance_klines(symbol, timeframe="1h", futures=False, limit=300):
  endpoint=FAPI+"/fapi/v1/klines" if futures else BINANCE+"/api/v3/klines"
