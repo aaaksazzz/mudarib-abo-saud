@@ -1,6 +1,5 @@
-import math
-
 """Explicit market universes and honest provider coverage metadata."""
+import math
 MARKETS = {
  "us_stocks": {"label":"الأسهم الأمريكية","provider":"Yahoo Finance","coverage":"liquid_watchlist","symbols":[
   "SPY","QQQ","IWM","DIA","AAPL","MSFT","NVDA","AMZN","META","GOOGL","GOOG","TSLA","AVGO","BRK-B","LLY","JPM","WMT","V","MA","XOM","COST","ORCL","NFLX","HD","PG","JNJ","ABBV","BAC","KO","CRM","CVX","AMD","ADBE","PEP","CSCO","MRK","TMO","ACN","MCD","LIN","WFC","GE","IBM","QCOM","CAT","AMAT","INTU","DIS","UBER","PLTR","SMCI","MU","PANW","NOW","GS","MS","SHOP","ARM","COIN","HOOD"
