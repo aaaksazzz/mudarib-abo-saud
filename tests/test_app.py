@@ -51,6 +51,19 @@ class ApplicationRouteTests(unittest.TestCase):
         self.assertEqual(worker.headers.get("Service-Worker-Allowed"), "/")
         self.assertIn("/api/", worker.text)
 
+
+    def test_market_navigation_is_visible_and_separate_from_market_pages(self):
+        home = self.client.get("/")
+        self.assertEqual(home.status_code, 200)
+        self.assertIn('aria-label="التنقل بين الأسواق"', home.text)
+        self.assertIn('href="/market/crypto_spot"', home.text)
+        self.assertIn('href="/market/us_futures"', home.text)
+        self.assertIn('href="/market/saudi"', home.text)
+        self.assertIn('id="menu-toggle"', home.text)
+        market = self.client.get("/market/saudi")
+        self.assertIn('id="market-title"', market.text)
+        self.assertIn('href="/market/saudi"', market.text)
+
     def test_unknown_market_is_404(self):
         self.assertEqual(self.client.get("/market/unknown").status_code, 404)
 
