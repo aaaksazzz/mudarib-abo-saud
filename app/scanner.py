@@ -1,6 +1,7 @@
 """Independent multi-market scanner using public market data and technical confirmation."""
 import asyncio
 import json
+import math
 import os
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -22,11 +23,18 @@ _SCANNER_VERSION = 2
 
 def market_bias(rows, threshold_pct=8.0):
     """Return BUY/SELL only when daily market breadth has a decisive lead."""
-    valid = [row for row in rows if row.get("change_pct") is not None]
+    valid = []
+    for row in rows:
+        try:
+            value = float(row.get("change_pct"))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(value):
+            valid.append(value)
     if not valid:
         return "UNAVAILABLE"
-    bullish = sum(float(row["change_pct"]) > 0 for row in valid)
-    bearish = sum(float(row["change_pct"]) < 0 for row in valid)
+    bullish = sum(value > 0 for value in valid)
+    bearish = sum(value < 0 for value in valid)
     up_pct = bullish / len(valid) * 100
     down_pct = bearish / len(valid) * 100
     if up_pct - down_pct >= threshold_pct:
@@ -34,6 +42,13 @@ def market_bias(rows, threshold_pct=8.0):
     if down_pct - up_pct >= threshold_pct:
         return "SELL"
     return "NEUTRAL"
+
+
+def _filter_signals_by_bias(signals, bias):
+    """Never publish trades against a decisive market-wide direction."""
+    if bias not in ("BUY", "SELL"):
+        return []
+    return [item for item in signals if (item.get("result") or {}).get("direction") == bias]
 
 
 def _connect():
@@ -232,10 +247,7 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
         _analyze_symbol(market, row["symbol"], timeframe, semaphore) for row in selected
     ])
     signals = [item for item, error in outcomes if item]
-    if bias in ("BUY", "SELL"):
-        signals = [item for item in signals if item["result"].get("direction") == bias]
-    else:
-        signals = []
+    signals = _filter_signals_by_bias(signals, bias)
     errors = {}
     for item, error in outcomes:
         if error:
