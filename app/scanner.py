@@ -232,15 +232,11 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
             "cached": False, "interval_hours": interval_hours,
             "message": "لا توجد أدوات مؤهلة بعد تطبيق شروط السيولة والبيانات.",
         }
-        offset = _cursor(market) % max(len(rows), 1)
-        rotated = rows[offset:] + rows[:offset]
-        selected = rotated[:min(limit, _CRYPTO_BATCH_SIZE)]
-        next_offset = (offset + len(selected)) % max(len(rows), 1)
-    else:
-        offset = _cursor(market) % max(len(rows), 1)
-        rotated = rows[offset:] + rows[:offset]
-        selected = rotated[:min(limit, 40)]
-        next_offset = (offset + len(selected)) % max(len(rows), 1)
+
+    offset = _cursor(market) % len(rows)
+    rotated = rows[offset:] + rows[:offset]
+    selected = rotated[:min(limit, _CRYPTO_BATCH_SIZE)]
+    next_offset = (offset + len(selected)) % len(rows)
 
     semaphore = asyncio.Semaphore(8)
     outcomes = await asyncio.gather(*[
