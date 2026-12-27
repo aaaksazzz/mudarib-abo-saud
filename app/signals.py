@@ -1,4 +1,5 @@
 from statistics import mean, pstdev
+import math
 
 
 def _ema(values, period):
@@ -17,9 +18,13 @@ def _rsi(closes, period=14):
         losses.append(max(-change, 0))
     avg_gain = mean(gains[-period:])
     avg_loss = mean(losses[-period:])
+    if avg_gain == 0 and avg_loss == 0:
+        return 50.0
     if avg_loss == 0:
         return 100.0
-    rs = avg_gain / avg_loss if avg_loss else 0
+    if avg_gain == 0:
+        return 0.0
+    rs = avg_gain / avg_loss
     return 100 - (100 / (1 + rs))
 
 
@@ -64,27 +69,30 @@ def _adx(highs, lows, closes, period=14):
 
 
 def _supertrend(highs, lows, closes, atr_values, multiplier=3):
+    """Standard final-band Supertrend direction using completed candles."""
     if len(atr_values) < 2:
         return None
     upper, lower = [], []
     for i, atr in enumerate(atr_values):
-        mid = (highs[i+1] + lows[i+1]) / 2
-        basic_upper, basic_lower = mid + multiplier*atr, mid - multiplier*atr
+        mid = (highs[i + 1] + lows[i + 1]) / 2
+        basic_upper = mid + multiplier * atr
+        basic_lower = mid - multiplier * atr
         if i == 0:
             upper.append(basic_upper)
             lower.append(basic_lower)
             continue
-        prev_close = closes[i]
-        upper.append(basic_upper if basic_upper < upper[-1] or prev_close > upper[-1] else upper[-1])
-        lower.append(basic_lower if basic_lower > lower[-1] or prev_close < lower[-1] else lower[-1])
-    trend = "BUY" if closes[1] >= (highs[1]+lows[1])/2 else "SELL"
+        previous_close = closes[i]
+        upper.append(basic_upper if basic_upper < upper[-1] or previous_close > upper[-1] else upper[-1])
+        lower.append(basic_lower if basic_lower > lower[-1] or previous_close < lower[-1] else lower[-1])
+    trend = "BUY" if closes[1] > upper[0] else "SELL"
     for i in range(1, len(upper)):
-        close = closes[i+1]
+        close = closes[i + 1]
         if trend == "SELL" and close > upper[i]:
             trend = "BUY"
         elif trend == "BUY" and close < lower[i]:
             trend = "SELL"
     return trend
+
 
 def analyze(candles):
     """Multi-method technical confirmation for independent market scanning."""
@@ -94,6 +102,10 @@ def analyze(candles):
     highs = [float(x["high"]) for x in candles]
     lows = [float(x["low"]) for x in candles]
     volumes = [float(x.get("volume", 0) or 0) for x in candles]
+    if any(not math.isfinite(v) for values in (closes, highs, lows, volumes) for v in values):
+        return {"status":"invalid_data","reason":"بيانات الأسعار أو الأحجام غير صالحة"}
+    if any(price <= 0 for price in closes) or any(h < l for h, l in zip(highs, lows)):
+        return {"status":"invalid_data","reason":"ترتيب أسعار الشموع غير صالح"}
     e20, e50 = _ema(closes, 20), _ema(closes, 50)
     macd_line = [a-b for a,b in zip(_ema(closes,12), _ema(closes,26))]
     macd_signal = _ema(macd_line,9)

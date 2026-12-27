@@ -1,4 +1,5 @@
 import asyncio
+import time
 import httpx
 import yfinance as yf
 from .universe import MARKETS, TIMEFRAMES
@@ -6,6 +7,10 @@ from .universe import MARKETS, TIMEFRAMES
 BINANCE="https://api.binance.com"
 FAPI="https://fapi.binance.com"
 YAHOO_CHART="https://query1.finance.yahoo.com/v8/finance/chart/{}"
+_SNAPSHOT_CACHE = {}
+_SNAPSHOT_LOCKS = {}
+_SNAPSHOT_GUARD = asyncio.Lock()
+_SNAPSHOT_TTL = 60
 
 async def binance_symbols(futures=False):
  url=(FAPI+"/fapi/v1/exchangeInfo") if futures else (BINANCE+"/api/v3/exchangeInfo")
@@ -61,11 +66,11 @@ async def _yahoo_quote(client, symbol):
   if price<=0: return None
   volume=(quote.get("volume") or [])
   latest_volume=next((float(x) for x in reversed(volume) if x is not None),None)
-  return {"symbol":symbol,"price":price,"change_pct":((price/previous)-1)*100 if previous>0 else None,"quote_volume":latest_volume}
+  return {"symbol":symbol,"price":price,"change_pct":((price/previous)-1)*100 if previous>0 else None,"quote_volume":(price * latest_volume if latest_volume is not None else None)}
  except Exception:
   return None
 
-async def ticker_snapshot(market):
+async def _fetch_ticker_snapshot(market):
  cfg=MARKETS[market]
  if market in ("crypto_spot","crypto_futures"):
   futures=market=="crypto_futures"
@@ -81,6 +86,28 @@ async def ticker_snapshot(market):
  symbols=cfg["symbols"]
  limits=httpx.Limits(max_connections=12,max_keepalive_connections=8)
  async with httpx.AsyncClient(timeout=15,limits=limits,follow_redirects=True) as client:
-  results=await asyncio.gather(*[_yahoo_quote(client,s) for s in symbols])
+  semaphore=asyncio.Semaphore(8)
+  async def bounded_quote(symbol):
+   async with semaphore:
+    return await _yahoo_quote(client,symbol)
+  results=await asyncio.gather(*[bounded_quote(s) for s in symbols])
  out=[x for x in results if x]
  return out,cfg["provider"],("live" if len(out)==len(symbols) else "partial" if out else "unavailable")
+
+
+async def ticker_snapshot(market):
+ """Share short-lived provider snapshots across scan and breadth requests."""
+ now = time.monotonic()
+ cached = _SNAPSHOT_CACHE.get(market)
+ if cached and now - cached[0] < _SNAPSHOT_TTL:
+  return [dict(row) for row in cached[1]], cached[2], cached[3]
+ async with _SNAPSHOT_GUARD:
+  lock = _SNAPSHOT_LOCKS.setdefault(market, asyncio.Lock())
+ async with lock:
+  now = time.monotonic()
+  cached = _SNAPSHOT_CACHE.get(market)
+  if cached and now - cached[0] < _SNAPSHOT_TTL:
+   return [dict(row) for row in cached[1]], cached[2], cached[3]
+  rows, provider, status = await _fetch_ticker_snapshot(market)
+  _SNAPSHOT_CACHE[market] = (time.monotonic(), rows, provider, status)
+  return [dict(row) for row in rows], provider, status

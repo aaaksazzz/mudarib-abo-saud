@@ -1,6 +1,6 @@
 import unittest
 
-from app.signals import analyze
+from app.signals import analyze, _rsi
 
 
 class SignalAnalysisTests(unittest.TestCase):
@@ -21,6 +21,14 @@ class SignalAnalysisTests(unittest.TestCase):
     def test_insufficient_history_is_rejected(self):
         result = analyze(self.candles(count=30))
         self.assertEqual(result["status"], "insufficient_data")
+
+    def test_flat_market_rsi_is_neutral(self):
+        self.assertEqual(_rsi([100.0] * 30), 50.0)
+
+    def test_non_finite_prices_are_rejected(self):
+        candles = self.candles()
+        candles[-1]["close"] = float("nan")
+        self.assertEqual(analyze(candles)["status"], "invalid_data")
 
     def test_bullish_trend_returns_complete_levels(self):
         result = analyze(self.candles("up"))

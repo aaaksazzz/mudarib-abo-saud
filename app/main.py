@@ -1,13 +1,14 @@
+import logging
 from fastapi import FastAPI, Request, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from .universe import MARKETS, TIMEFRAMES, US_FUTURES_GROUPS
 from .scanner import scan_market
 from .market_data import ticker_snapshot
 
-BUILD_ID = "stp-2026-12-27-independent-scanner-v1"
-app=FastAPI(title="STP Global Market Terminal",version="1.2.0",description="Multi-market research and paper trading terminal")
+BUILD_ID = "stp-2026-12-27-site-audit-v2"
+app=FastAPI(title="STP Global Market Terminal",version="1.3.0",description="Multi-market research and paper trading terminal")
 
 @app.middleware("http")
 async def prevent_stale_cache(request: Request, call_next):
@@ -25,17 +26,30 @@ templates=Jinja2Templates(directory="templates")
 
 @app.get("/",response_class=HTMLResponse)
 async def home(request:Request):
- return templates.TemplateResponse("index.html",{"request":request,"markets":MARKETS,"futures_groups":US_FUTURES_GROUPS,"active_market":None,"page_title":"الرئيسية","canonical_path":"/","build_id":BUILD_ID})
+ return templates.TemplateResponse("index.html",{"request":request,"markets":MARKETS,"futures_groups":US_FUTURES_GROUPS,"active_market":None,"page_title":"الرئيسية","canonical_path":"/","canonical_url":str(request.base_url).rstrip("/")+"/","build_id":BUILD_ID})
 
 @app.get("/market/{market}",response_class=HTMLResponse)
 async def market_page(request: Request, market: str):
  if market not in MARKETS: raise HTTPException(404,"Unknown market")
  label=MARKETS[market]["label"]
- return templates.TemplateResponse("index.html",{"request":request,"markets":MARKETS,"futures_groups":US_FUTURES_GROUPS,"active_market":market,"page_title":label,"canonical_path":f"/market/{market}","build_id":BUILD_ID})
+ return templates.TemplateResponse("index.html",{"request":request,"markets":MARKETS,"futures_groups":US_FUTURES_GROUPS,"active_market":market,"page_title":label,"canonical_path":f"/market/{market}","canonical_url":str(request.base_url).rstrip("/")+f"/market/{market}","build_id":BUILD_ID})
+
+@app.get("/robots.txt", response_class=PlainTextResponse)
+async def robots(request: Request):
+ base = str(request.base_url).rstrip("/")
+ return "\n".join(["User-agent: *", "Allow: /", "Disallow: /api/", f"Sitemap: {base}/sitemap.xml", ""])
+
+@app.get("/sitemap.xml")
+async def sitemap(request: Request):
+ base = str(request.base_url).rstrip("/")
+ paths = ["/"] + [f"/market/{key}" for key in MARKETS]
+ urls = "".join(f"<url><loc>{base}{path}</loc></url>" for path in paths)
+ xml = '<?xml version="1.0" encoding="UTF-8"?>' + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls + '</urlset>'
+ return PlainTextResponse(xml, media_type="application/xml")
 
 @app.get("/health")
 async def health():
- return {"status":"ok","service":"STP","version":"1.2.0","build_id":BUILD_ID,"trade_source":"public_market_data"}
+ return {"status":"ok","service":"STP","version":"1.3.0","build_id":BUILD_ID,"trade_source":"public_market_data"}
 
 @app.get("/api/markets")
 async def markets(): return {"markets":MARKETS,"timeframes":list(TIMEFRAMES),"futures_groups":US_FUTURES_GROUPS}
@@ -55,9 +69,10 @@ async def market_direction(market: str):
    "bullish_pct":pct(bullish),"bearish_pct":pct(bearish),"neutral_pct":pct(neutral),
    "basis":"نسبة التغير السعري اليومي للأدوات التي أعادها مزود البيانات",
    "updated_at":__import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()}
- except Exception as exc:
+ except Exception:
+  logging.exception("Market breadth provider failed for %s", market)
   return JSONResponse(status_code=503,content={"market":market,"data_status":"unavailable",
-   "total":0,"bullish":0,"bearish":0,"neutral":0,"error":str(exc)[:200]})
+   "total":0,"bullish":0,"bearish":0,"neutral":0,"error":"Market data temporarily unavailable"})
 
 @app.get("/api/scan/{market}")
 async def scan(market: str, interval_hours: int = 24, timeframe: str = "1h", limit: int = 40):
@@ -68,7 +83,8 @@ async def scan(market: str, interval_hours: int = 24, timeframe: str = "1h", lim
   return await scan_market(market, interval_hours, timeframe, limit)
  except ValueError as exc:
   raise HTTPException(400,str(exc))
- except Exception as exc:
+ except Exception:
+  logging.exception("Market scan failed for %s %s", market, timeframe)
   return JSONResponse(status_code=503,content={"market":market,"timeframe":timeframe,
    "data_status":"unavailable","signals":[],"count":0,"scanned":0,
-   "message":"تعذر فحص بيانات السوق حالياً","error":str(exc)[:200]})
+   "message":"تعذر فحص بيانات السوق حالياً","error":"Market data temporarily unavailable"})
