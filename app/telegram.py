@@ -21,9 +21,9 @@ def telegram_status():
     ready = bool(os.getenv("TELEGRAM_API_ID") and os.getenv("TELEGRAM_API_HASH") and os.getenv("TELEGRAM_SESSION"))
     channels = [x.strip() for x in os.getenv("TELEGRAM_CHANNELS","").split(",") if x.strip()]
     return {"connected": ready, "configured": ready, "channels": channels,
-            "source":"Telegram global search",
-            "message":"جاهز للبحث العام في تيليجرام" if ready else
-            "يلزم إعداد TELEGRAM_API_ID وTELEGRAM_API_HASH وTELEGRAM_SESSION في متغيرات الخدمة"}
+            "source":"external_market_sources",
+            "message":"مصدر الرسائل جاهز للفحص" if ready else
+            "يلزم إعداد بيانات الاتصال بمصدر الرسائل في إعدادات الخدمة"}
 
 def _market_match(market, text, symbol):
     t = text.upper()
@@ -225,7 +225,7 @@ async def scan_telegram_market(market, interval_hours):
         if not status["connected"]:
             return {"market":market,"data_status":"not_configured","signals":[],"count":0,"scanned":0,
                 "cached":False,"interval_hours":interval_hours,
-                "message":"يلزم ربط حساب تيليجرام عبر TELEGRAM_API_ID وTELEGRAM_API_HASH وTELEGRAM_SESSION"}
+                "message":"يلزم تفعيل الاتصال بمصدر الرسائل في إعدادات الخدمة"}
         try:
             from telethon import TelegramClient, functions, types
             from telethon.sessions import StringSession
@@ -242,7 +242,7 @@ async def scan_telegram_market(market, interval_hours):
         try:
             await client.connect()
             if not await client.is_user_authorized():
-                raise RuntimeError("جلسة تيليجرام غير مصادق عليها؛ حدّث TELEGRAM_SESSION")
+                raise RuntimeError("جلسة مصدر الرسائل غير مفعلة؛ راجع إعدادات الاتصال")
 
             # Scan explicitly configured Telegram channels first, independently
             # of Telegram's global-post search quota.
