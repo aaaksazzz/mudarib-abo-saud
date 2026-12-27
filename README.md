@@ -15,7 +15,7 @@ Python 3.12+
 pip install -r requirements.txt
 uvicorn app.main:app --host 0.0.0.0 --port 8080
 ```
-Optional Telegram ingestion: set TELEGRAM_API_ID, TELEGRAM_API_HASH and TELEGRAM_SESSION, then configure TELEGRAM_CHANNELS. Never commit credentials.
+Optional external message-source ingestion: configure the connection credentials and source list in the service environment. Never commit credentials.
 
 ## Important
 Public/free feeds can be delayed, rate-limited or incomplete. Each market reports provider/availability. The scanner refuses to manufacture prices or targets when candles are insufficient. Signals are research-only, paper tracking only, not financial advice. No automated order placement.
