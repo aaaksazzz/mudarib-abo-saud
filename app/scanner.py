@@ -174,7 +174,8 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
             "market": market, "timeframe": timeframe, "data_status": "not_connected",
             "signals": [], "count": 0, "scanned": 0, "scanned_symbols": [],
             "cached": False, "interval_hours": interval_hours,
-            "message": "بيانات الأوبشن غير متصلة؛ لم يتم إنشاء توصيات تقديرية.",\n            "next_scan_at": (datetime.now(timezone.utc) + timedelta(hours=interval_hours)).isoformat(),
+            "message": "بيانات الأوبشن غير متصلة؛ لم يتم إنشاء توصيات تقديرية.",
+            "next_scan_at": (datetime.now(timezone.utc) + timedelta(hours=interval_hours)).isoformat(),
         }
 
     rows, provider, data_status = await ticker_snapshot(market)
@@ -183,7 +184,8 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
             "market": market, "timeframe": timeframe, "provider": provider,
             "data_status": "unavailable", "signals": [], "count": 0, "scanned": 0,
             "scanned_symbols": [], "cached": False, "interval_hours": interval_hours,
-            "message": "مزود الأسعار لم يُرجع أدوات قابلة للفحص. تحقق من توفر البيانات.",\n            "next_scan_at": (datetime.now(timezone.utc) + timedelta(hours=interval_hours)).isoformat(),
+            "message": "مزود الأسعار لم يُرجع أدوات قابلة للفحص. تحقق من توفر البيانات.",
+            "next_scan_at": (datetime.now(timezone.utc) + timedelta(hours=interval_hours)).isoformat(),
         }
 
     provider_universe_size = len(rows)
@@ -239,7 +241,8 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
         "cached": False,
         "interval_hours": interval_hours,
         "freshness_window_hours": 24,
-        "analysis_errors": errors,\n        "filter_counts": filter_counts,
+        "analysis_errors": errors,
+        "filter_counts": filter_counts,
         "message": (
             f"اكتمل فحص {len(selected)} أداة من أصل {len(rows)} مؤهلة وظهرت {len(signals)} فرصة."
             if signals else
