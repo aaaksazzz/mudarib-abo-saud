@@ -7,7 +7,7 @@ from .universe import MARKETS, TIMEFRAMES, US_FUTURES_GROUPS
 from .scanner import scan_market
 from .market_data import ticker_snapshot
 
-BUILD_ID = "stp-2026-12-27-responsive-pwa-v1"
+BUILD_ID = "stp-2026-12-27-navigation-i18n-v2"
 app=FastAPI(title="STP Global Market Terminal",version="1.4.0",description="Multi-market research and paper trading terminal")
 
 @app.middleware("http")
@@ -34,6 +34,24 @@ async def market_page(request: Request, market: str):
  label=MARKETS[market]["label"]
  return templates.TemplateResponse("index.html",{"request":request,"markets":MARKETS,"futures_groups":US_FUTURES_GROUPS,"active_market":market,"page_title":label,"canonical_path":f"/market/{market}","canonical_url":str(request.base_url).rstrip("/")+f"/market/{market}","build_id":BUILD_ID})
 
+@app.get("/blog", response_class=HTMLResponse)
+@app.get("/news", response_class=HTMLResponse)
+@app.get("/login", response_class=HTMLResponse)
+@app.get("/register", response_class=HTMLResponse)
+@app.get("/admin", response_class=HTMLResponse)
+async def content_page(request: Request):
+ section = request.url.path.strip("/")
+ pages = {
+  "blog": ("المدونة والتحليلات", "مقالات تعليمية وتحليلات للأسواق واستراتيجيات إدارة المخاطر.", "محتوى تحريري"),
+  "news": ("أخبار الأسواق", "مساحة مخصصة لمتابعة أخبار الأسواق والأحداث المؤثرة مع توضيح المصدر وتاريخ النشر.", "موجز الأسواق"),
+  "login": ("تسجيل الدخول", "واجهة الدخول إلى حساب STP. يلزم ربط مزود حسابات آمن قبل تفعيل تسجيل الدخول.", "حساب المستخدم"),
+  "register": ("إنشاء حساب", "واجهة إنشاء حساب جديد. التسجيل غير مفعّل حتى تجهيز قاعدة بيانات ومزود مصادقة آمن.", "حساب جديد"),
+  "admin": ("دخول الإدارة", "بوابة الإدارة مخصصة للمشرفين فقط. لا يتم منح صلاحية إدارية من هذه الصفحة قبل إعداد المصادقة والتحقق من الصلاحيات.", "منطقة محمية"),
+ }
+ if section not in pages: raise HTTPException(404, "Page not found")
+ title, description, eyebrow = pages[section]
+ return templates.TemplateResponse("section.html", {"request":request,"page_title":title,"description":description,"eyebrow":eyebrow,"section":section,"canonical_url":str(request.base_url).rstrip("/")+"/"+section,"build_id":BUILD_ID})
+
 @app.get("/robots.txt", response_class=PlainTextResponse)
 async def robots(request: Request):
  base = str(request.base_url).rstrip("/")
@@ -42,7 +60,7 @@ async def robots(request: Request):
 @app.get("/sitemap.xml")
 async def sitemap(request: Request):
  base = str(request.base_url).rstrip("/")
- paths = ["/"] + [f"/market/{key}" for key in MARKETS]
+ paths = ["/", "/blog", "/news", "/login", "/register", "/admin"] + [f"/market/{key}" for key in MARKETS]
  urls = "".join(f"<url><loc>{base}{path}</loc></url>" for path in paths)
  xml = '<?xml version="1.0" encoding="UTF-8"?>' + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls + '</urlset>'
  return PlainTextResponse(xml, media_type="application/xml")
