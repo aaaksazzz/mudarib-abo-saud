@@ -77,7 +77,7 @@ class ApplicationRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         for visible in ("اتجاه السوق", "التوصيات", "recommendation-cards", "market-direction-label"):
             self.assertIn(visible, response.text)
-        for removed in ("breadth-stats", "breadth-basis", "id=\\"status\\"", "id=\\"trending\\"", "DATA INTEGRITY", "شفافية البيانات", "الأدوات التي شملها الفحص"):
+        for removed in ("breadth-stats", "breadth-basis", 'id="status"', 'id="trending"', "DATA INTEGRITY", "شفافية البيانات", "الأدوات التي شملها الفحص"):
             self.assertNotIn(removed, response.text)
 
     def test_unknown_market_is_404(self):
