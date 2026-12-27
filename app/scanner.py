@@ -12,6 +12,8 @@ from .universe import MARKETS, TIMEFRAMES
 
 DB_PATH = Path(os.getenv("STP_SCANNER_DB", "./data/market_scanner.sqlite3"))
 _DB_LOCK = asyncio.Lock()
+_SCAN_LOCKS = {}
+_SCAN_LOCKS_GUARD = asyncio.Lock()
 _CRYPTO_MIN_QUOTE_VOLUME = 1_000_000
 _CRYPTO_BATCH_SIZE = 40
 _STABLE_BASES = {"USDC", "FDUSD", "TUSD", "USDP", "DAI", "USDE", "USDS", "BUSD"}
@@ -77,18 +79,35 @@ def _cursor(market):
     return int(row[0]) if row else 0
 
 
+def _closed_candles(candles, timeframe):
+    """Drop the currently forming candle so signals use completed bars only."""
+    if not candles:
+        return candles
+    stamp = datetime.fromtimestamp(int(candles[-1]["time"]), timezone.utc)
+    if timeframe == "1M":
+        end = (stamp.replace(day=28) + timedelta(days=4)).replace(day=1)
+    else:
+        seconds = {"15m": 900, "1h": 3600, "4h": 14400,
+                   "1d": 86400, "1w": 604800}.get(timeframe)
+        if not seconds:
+            return candles
+        end = stamp + timedelta(seconds=seconds)
+    return candles[:-1] if end > datetime.now(timezone.utc) else candles
+
+
 async def _candles(market, symbol, timeframe):
     if market in ("crypto_spot", "crypto_futures"):
         return await binance_klines(
             symbol, timeframe, futures=(market == "crypto_futures"), limit=300
         )
-    return await asyncio.to_thread(history, symbol, timeframe)
+    candles = await asyncio.to_thread(history, symbol, timeframe)
+    return _closed_candles(candles, timeframe)
 
 
 def _higher_timeframe(timeframe):
     return {
         "15m": "4h", "1h": "4h", "4h": "1d",
-        "1d": "1w", "1w": "1M", "1M": "1M",
+        "1d": "1w", "1w": "1M", "1M": None,
     }.get(timeframe, "4h")
 
 
@@ -103,7 +122,7 @@ async def _analyze_symbol(market, symbol, timeframe, semaphore):
                 return None, "technical_filter"
 
             higher = _higher_timeframe(timeframe)
-            if higher != timeframe:
+            if higher:
                 higher_candles = await _candles(market, symbol, higher)
                 if len(higher_candles) < 60:
                     return None, "higher_timeframe_unavailable"
@@ -118,7 +137,7 @@ async def _analyze_symbol(market, symbol, timeframe, semaphore):
                 "result": {
                     **result,
                     "timeframe": timeframe,
-                    "higher_timeframe": higher,
+                    "higher_timeframe": higher or "لا يوجد فاصل أعلى متاح",
                     "completion_source": "independent_technical_scan",
                     "source": "public_market_data",
                 },
@@ -127,7 +146,7 @@ async def _analyze_symbol(market, symbol, timeframe, semaphore):
             return None, type(exc).__name__
 
 
-async def scan_market(market, interval_hours=24, timeframe="1h", limit=40):
+async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
     if market not in MARKETS:
         raise ValueError("Unknown market")
     if interval_hours not in (12, 24):
@@ -188,7 +207,8 @@ async def scan_market(market, interval_hours=24, timeframe="1h", limit=40):
         "market": market,
         "timeframe": timeframe,
         "provider": provider,
-        "data_status": "available" if signals else ("partial" if errors else "scanned_no_candidates"),
+        "provider_status": data_status,
+        "data_status": ("available" if signals else "partial" if errors or data_status == "partial" else "scanned_no_candidates"),
         "signals": signals,
         "count": len(signals),
         "scanned": len(selected),
@@ -208,3 +228,12 @@ async def scan_market(market, interval_hours=24, timeframe="1h", limit=40):
     }
     await _save_cache(market, timeframe, interval_hours, payload, next_offset)
     return payload
+
+
+async def scan_market(market, interval_hours=24, timeframe="1h", limit=40):
+    """Serialize identical market/timeframe scans and reuse the first result."""
+    key = (market, timeframe)
+    async with _SCAN_LOCKS_GUARD:
+        lock = _SCAN_LOCKS.setdefault(key, asyncio.Lock())
+    async with lock:
+        return await _scan_market(market, interval_hours, timeframe, limit)
