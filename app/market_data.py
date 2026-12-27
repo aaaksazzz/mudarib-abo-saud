@@ -61,7 +61,7 @@ async def _yahoo_quote(client, symbol):
   if price<=0: return None
   volume=(quote.get("volume") or [])
   latest_volume=next((float(x) for x in reversed(volume) if x is not None),None)
-  return {"symbol":symbol,"price":price,"change_pct":((price/previous)-1)*100 if previous>0 else None,"quote_volume":latest_volume}
+  return {"symbol":symbol,"price":price,"change_pct":((price/previous)-1)*100 if previous>0 else None,"quote_volume":(price * latest_volume if latest_volume is not None else None)}
  except Exception:
   return None
 
@@ -81,6 +81,10 @@ async def ticker_snapshot(market):
  symbols=cfg["symbols"]
  limits=httpx.Limits(max_connections=12,max_keepalive_connections=8)
  async with httpx.AsyncClient(timeout=15,limits=limits,follow_redirects=True) as client:
-  results=await asyncio.gather(*[_yahoo_quote(client,s) for s in symbols])
+  semaphore=asyncio.Semaphore(8)
+  async def bounded_quote(symbol):
+   async with semaphore:
+    return await _yahoo_quote(client,symbol)
+  results=await asyncio.gather(*[bounded_quote(s) for s in symbols])
  out=[x for x in results if x]
  return out,cfg["provider"],("live" if len(out)==len(symbols) else "partial" if out else "unavailable")
