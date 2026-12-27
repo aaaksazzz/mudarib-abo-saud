@@ -41,6 +41,7 @@ class ScannerUtilityTests(unittest.TestCase):
         self.assertEqual(market_bias([{"change_pct": -1}] * 9 + [{"change_pct": 1}]), "SELL")
         self.assertEqual(market_bias([{"change_pct": 1}] * 5 + [{"change_pct": -1}] * 5), "NEUTRAL")
         self.assertEqual(market_bias([{"change_pct": None}]), "UNAVAILABLE")
+        self.assertEqual(market_bias([{"change_pct": 1}] * 4), "UNAVAILABLE")
 
     def test_signal_filter_never_allows_countertrend_or_neutral_trades(self):
         signals = [{"result": {"direction": "BUY"}}, {"result": {"direction": "SELL"}}]
