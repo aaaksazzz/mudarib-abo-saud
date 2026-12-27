@@ -75,6 +75,47 @@ def _extract(text, channel, msg_id, sent_at):
             "targets":targets,"timeframe":tf.group(1).lower() if tf else "غير محدد"},
             "source_channel":channel,"message_id":msg_id,"published_at":sent_at.isoformat()}
 
+def _fresh_signal(signal, now_utc=None, max_age_hours=24):
+    """Reject expired, future-dated, or structurally invalid trade ideas."""
+    now_utc = now_utc or datetime.now(timezone.utc)
+    try:
+        published = datetime.fromisoformat(str(signal.get("published_at", "")).replace("Z", "+00:00"))
+        if published.tzinfo is None:
+            published = published.replace(tzinfo=timezone.utc)
+        else:
+            published = published.astimezone(timezone.utc)
+        age = now_utc - published
+        if age < timedelta(minutes=-5) or age > timedelta(hours=max_age_hours):
+            return False
+        result = signal.get("result") or {}
+        entry, stop = float(result["entry"]), float(result["stop"])
+        targets = [float(x) for x in result.get("targets", [])]
+        direction = str(result.get("direction", "")).upper()
+        if not targets or entry <= 0 or stop <= 0:
+            return False
+        if direction == "BUY":
+            return stop < entry and all(x > entry for x in targets) and targets == sorted(targets)
+        if direction == "SELL":
+            return stop > entry and all(x < entry for x in targets) and targets == sorted(targets, reverse=True)
+        return False
+    except (TypeError, ValueError, KeyError):
+        return False
+
+
+def _fresh_trending(items, now_utc=None, max_age_hours=24):
+    now_utc = now_utc or datetime.now(timezone.utc)
+    fresh = []
+    for item in items or []:
+        try:
+            seen = datetime.fromisoformat(str(item.get("last_mentioned", "")).replace("Z", "+00:00"))
+            if seen.tzinfo is None:
+                seen = seen.replace(tzinfo=timezone.utc)
+            if timedelta(minutes=-5) <= now_utc - seen.astimezone(timezone.utc) <= timedelta(hours=max_age_hours):
+                fresh.append(item)
+        except (TypeError, ValueError):
+            continue
+    return fresh
+
 def _global_search_terms(market):
     return {
         "crypto_spot":["USDT","شراء"], "crypto_futures":["USDT","SHORT"],
@@ -102,8 +143,18 @@ async def scan_telegram_market(market, interval_hours):
         con.close()
         if row and now - row[0] < interval_hours * 3600:
             payload = json.loads(row[1])
+            now_utc = datetime.now(timezone.utc)
+            payload["signals"] = [s for s in payload.get("signals", []) if _fresh_signal(s, now_utc, 24)]
+            payload["trending"] = _fresh_trending(payload.get("trending", []), now_utc, 24)
+            payload["count"] = len(payload["signals"])
             payload.update({"cached":True,"interval_hours":interval_hours,
+                "freshness_window_hours":24,
                 "next_scan_at":datetime.fromtimestamp(row[0]+interval_hours*3600,timezone.utc).isoformat()})
+            # Persist the pruned cache so expired ideas cannot reappear on a later request.
+            con = _db()
+            con.execute("UPDATE market_scans SET payload=? WHERE market=?",
+                (json.dumps(payload,ensure_ascii=False), market))
+            con.commit(); con.close()
             return payload
         status = telegram_status()
         if not status["connected"]:
@@ -119,7 +170,7 @@ async def scan_telegram_market(market, interval_hours):
         client = TelegramClient(StringSession(os.environ["TELEGRAM_SESSION"]),
             int(os.environ["TELEGRAM_API_ID"]), os.environ["TELEGRAM_API_HASH"])
         signals, scanned, seen, mention_stats, errors = [], 0, set(), {}, []
-        cutoff = datetime.now(timezone.utc) - timedelta(hours=interval_hours)
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
         search_terms = _global_search_terms(market)
         search_meta = {"scope":"global_public_posts","queries":search_terms,"skipped_paid_queries":0}
         try:
@@ -210,6 +261,9 @@ async def scan_telegram_market(market, interval_hours):
                     errors.append(type(exc).__name__+": "+str(exc)[:160])
         finally:
             await client.disconnect()
+        # Keep only trade ideas published within the rolling 24-hour window.
+        freshness_now = datetime.now(timezone.utc)
+        signals = [signal for signal in signals if _fresh_signal(signal, freshness_now, 24)]
         for ticker,stat in mention_stats.items():
             stat["channel_count"]=len(stat["channels"]); stat["channels"]=sorted(stat["channels"])
             stat["popularity_score"]=round(stat["mention_count"]*10+stat["channel_count"]*5+stat["views"]*.001+stat["forwards"]*.5+stat["replies"]*.25,2)
@@ -225,7 +279,7 @@ async def scan_telegram_market(market, interval_hours):
             data_status="available"; message="اكتمل البحث العام في المنشورات العامة المتاحة" if scanned else "لم تظهر نتائج مطابقة خلال فترة البحث المحددة"
         payload={"market":market,"data_status":data_status,"scanned":scanned,"count":len(signals),"signals":signals,
             "trending":trending,"cached":False,"interval_hours":interval_hours,"search_scope":"global_public_posts",
-            "search_meta":search_meta,"message":message}
+            "search_meta":search_meta,"freshness_window_hours":24,"message":message}
         con=_db()
         con.execute("INSERT INTO market_scans(market,scanned_at,interval_hours,payload) VALUES(?,?,?,?) ON CONFLICT(market) DO UPDATE SET scanned_at=excluded.scanned_at,interval_hours=excluded.interval_hours,payload=excluded.payload",
             (market,now,interval_hours,json.dumps(payload,ensure_ascii=False)))
