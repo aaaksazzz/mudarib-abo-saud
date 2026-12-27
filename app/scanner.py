@@ -15,9 +15,7 @@ DB_PATH = Path(os.getenv("STP_SCANNER_DB", "./data/market_scanner.sqlite3"))
 _DB_LOCK = asyncio.Lock()
 _SCAN_LOCKS = {}
 _SCAN_LOCKS_GUARD = asyncio.Lock()
-_CRYPTO_MIN_QUOTE_VOLUME = 1_000_000
 _CRYPTO_BATCH_SIZE = 40
-_STABLE_BASES = {"USDC", "FDUSD", "TUSD", "USDP", "DAI", "USDE", "USDS", "BUSD"}
 _SCANNER_VERSION = 3
 
 
