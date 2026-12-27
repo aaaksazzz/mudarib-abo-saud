@@ -87,7 +87,7 @@ def _supertrend(highs, lows, closes, atr_values, multiplier=3):
     return trend
 
 def analyze(candles):
-    """Multi-method technical confirmation for completing incomplete Telegram ideas."""
+    """Multi-method technical confirmation for independent market scanning."""
     if len(candles) < 60:
         return {"status":"insufficient_data","reason":"نحتاج 60 شمعة مكتملة على الأقل"}
     closes = [float(x["close"]) for x in candles]
