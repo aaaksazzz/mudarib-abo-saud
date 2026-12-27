@@ -129,7 +129,39 @@ async def scan_telegram_market(market, interval_hours):
                 try:
                     flood = await client(functions.channels.CheckSearchPostsFloodRequest(query=term))
                     if not bool(getattr(flood,"query_is_free",False)) and int(getattr(flood,"remains",0) or 0) <= 0:
+                        # No Stars are spent automatically. Fall back to global search
+                        # across chats/channels already accessible to the signed-in account.
                         search_meta["skipped_paid_queries"] += 1
+                        search_meta.setdefault("joined_search_fallbacks", 0)
+                        async for msg in client.iter_messages(None, search=term, limit=300):
+                            sent_at = getattr(msg, "date", None)
+                            if not sent_at: continue
+                            sent_at = sent_at.replace(tzinfo=timezone.utc) if sent_at.tzinfo is None else sent_at.astimezone(timezone.utc)
+                            if sent_at < cutoff: break
+                            text_body = getattr(msg, "message", None) or ""
+                            if not text_body: continue
+                            try:
+                                chat = await msg.get_chat()
+                                label = getattr(chat, "username", None) or getattr(chat, "title", None) or "joined"
+                            except Exception:
+                                label = "joined"
+                            key = (str(getattr(msg, "peer_id", "")), getattr(msg, "id", None))
+                            if key in seen: continue
+                            seen.add(key); scanned += 1
+                            search_meta["joined_search_fallbacks"] += 1
+                            candidates = set(re.findall(r"(?<![A-Z0-9])\\$?([A-Z]{2,12}(?:USDT|USDC|PERP)?)(?![A-Z0-9])", text_body.upper()))
+                            candidates.update(re.findall(r"(?<!\\d)(\\d{4})(?!\\d)", text_body))
+                            for ticker in candidates:
+                                if not _market_match(market, text_body, ticker): continue
+                                stat = mention_stats.setdefault(ticker, {"mention_count":0,"channels":set(),"views":0,"forwards":0,"replies":0,"last_mentioned":sent_at.isoformat()})
+                                stat["mention_count"] += 1; stat["channels"].add(label)
+                                stat["views"] += int(getattr(msg,"views",0) or 0)
+                                stat["forwards"] += int(getattr(msg,"forwards",0) or 0)
+                                stat["replies"] += int(getattr(getattr(msg,"replies",None),"replies",0) or 0)
+                                stat["last_mentioned"] = max(stat["last_mentioned"], sent_at.isoformat())
+                            item = _extract(text_body, label, getattr(msg,"id",None), sent_at)
+                            if item and _market_match(market, text_body, item["symbol"]):
+                                item["source_channel"] = label; signals.append(item)
                         continue
                     offset_rate, offset_id = 0, 0
                     offset_peer = types.InputPeerEmpty()
