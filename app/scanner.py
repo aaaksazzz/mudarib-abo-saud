@@ -97,9 +97,10 @@ def _closed_candles(candles, timeframe):
 
 async def _candles(market, symbol, timeframe):
     if market in ("crypto_spot", "crypto_futures"):
-        return await binance_klines(
+        candles = await binance_klines(
             symbol, timeframe, futures=(market == "crypto_futures"), limit=300
         )
+        return _closed_candles(candles, timeframe)
     candles = await asyncio.to_thread(history, symbol, timeframe)
     return _closed_candles(candles, timeframe)
 
