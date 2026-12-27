@@ -19,7 +19,7 @@ _CRYPTO_BATCH_SIZE = 40
 _SCANNER_VERSION = 3
 
 
-def market_bias(rows, threshold_pct=8.0):
+def market_bias(rows, threshold_pct=8.0, minimum_count=5):
     """Return BUY/SELL only when daily market breadth has a decisive lead."""
     valid = []
     for row in rows:
@@ -29,7 +29,7 @@ def market_bias(rows, threshold_pct=8.0):
             continue
         if math.isfinite(value):
             valid.append(value)
-    if not valid:
+    if len(valid) < minimum_count:
         return "UNAVAILABLE"
     bullish = sum(value > 0 for value in valid)
     bearish = sum(value < 0 for value in valid)
