@@ -1,4 +1,5 @@
 import asyncio
+import time
 import httpx
 import yfinance as yf
 from .universe import MARKETS, TIMEFRAMES
@@ -6,6 +7,10 @@ from .universe import MARKETS, TIMEFRAMES
 BINANCE="https://api.binance.com"
 FAPI="https://fapi.binance.com"
 YAHOO_CHART="https://query1.finance.yahoo.com/v8/finance/chart/{}"
+_SNAPSHOT_CACHE = {}
+_SNAPSHOT_LOCKS = {}
+_SNAPSHOT_GUARD = asyncio.Lock()
+_SNAPSHOT_TTL = 60
 
 async def binance_symbols(futures=False):
  url=(FAPI+"/fapi/v1/exchangeInfo") if futures else (BINANCE+"/api/v3/exchangeInfo")
@@ -65,7 +70,7 @@ async def _yahoo_quote(client, symbol):
  except Exception:
   return None
 
-async def ticker_snapshot(market):
+async def _fetch_ticker_snapshot(market):
  cfg=MARKETS[market]
  if market in ("crypto_spot","crypto_futures"):
   futures=market=="crypto_futures"
@@ -88,3 +93,21 @@ async def ticker_snapshot(market):
   results=await asyncio.gather(*[bounded_quote(s) for s in symbols])
  out=[x for x in results if x]
  return out,cfg["provider"],("live" if len(out)==len(symbols) else "partial" if out else "unavailable")
+
+
+async def ticker_snapshot(market):
+ """Share short-lived provider snapshots across scan and breadth requests."""
+ now = time.monotonic()
+ cached = _SNAPSHOT_CACHE.get(market)
+ if cached and now - cached[0] < _SNAPSHOT_TTL:
+  return [dict(row) for row in cached[1]], cached[2], cached[3]
+ async with _SNAPSHOT_GUARD:
+  lock = _SNAPSHOT_LOCKS.setdefault(market, asyncio.Lock())
+ async with lock:
+  now = time.monotonic()
+  cached = _SNAPSHOT_CACHE.get(market)
+  if cached and now - cached[0] < _SNAPSHOT_TTL:
+   return [dict(row) for row in cached[1]], cached[2], cached[3]
+  rows, provider, status = await _fetch_ticker_snapshot(market)
+  _SNAPSHOT_CACHE[market] = (time.monotonic(), rows, provider, status)
+  return [dict(row) for row in rows], provider, status
