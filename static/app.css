@@ -191,3 +191,30 @@ body.light .home-method,body.light .home-disclosure{color:#14273b}
 
 /* STP expanded navigation, content links and language switcher */
 .menu-section-title{padding:12px 14px 7px;color:var(--accent);font-size:11px;font-weight:900;letter-spacing:.5px}.menu-group-toggle span{margin-inline-start:auto}.menu-submenu{padding-inline-start:12px;padding-inline-end:0;border-right:0;border-left:2px solid var(--accent)}.site-footer{display:flex;justify-content:space-between;align-items:flex-start;gap:24px}.footer-main{flex:1;min-width:0}.footer-language{display:grid;gap:8px;min-width:180px}.footer-language label{font-size:12px;color:var(--muted);font-weight:800}.footer-language select{width:100%;min-height:42px}.site-footer .footer-links{gap:10px 16px}.site-footer .footer-links a{padding:5px 0}.menu-direct,.menu-group-toggle{min-height:46px}.market-menu{max-height:calc(100dvh - 76px);overflow-y:auto}@media(max-width:650px){.site-footer{display:grid;grid-template-columns:1fr;gap:18px}.footer-language{width:100%;min-width:0}.site-footer .footer-links{gap:8px 14px}}
+
+
+/* Clean market screen: direction first, trades second */
+.breadth-panel{gap:12px;padding:18px 20px}
+.breadth-panel .panel-head{margin:0}
+.breadth-panel .panel-head h2{margin:0;font-size:16px}
+.market-direction-hero{min-height:92px;justify-content:center;flex-direction:column;align-items:flex-start;gap:5px;padding:18px 20px}
+.market-direction-hero strong{font-size:clamp(27px,4vw,38px);line-height:1.25}
+.recommendations-panel .panel-head{align-items:center;flex-wrap:wrap}
+.recommendations-panel .panel-head h2{margin:0;font-size:18px}
+.recommendations-panel .controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.recommendations-panel .controls label{font-size:11px;color:var(--muted)}
+.recommendations-panel .controls select,.recommendations-panel .controls button{min-height:42px}
+.recommendation-grid{margin-top:4px}
+.signal-card{padding:16px}
+.signal-card-top{margin-bottom:14px}
+.signal-levels{grid-template-columns:repeat(2,minmax(0,1fr))}
+.signal-targets{margin-top:9px}
+@media(max-width:650px){
+ .breadth-panel{padding:15px}
+ .recommendations-panel .panel-head{align-items:stretch}
+ .recommendations-panel .controls{display:grid;grid-template-columns:1fr 1fr;width:100%}
+ .recommendations-panel .controls select,.recommendations-panel .controls button{width:100%;min-width:0}
+ .recommendations-panel .controls button{grid-column:1/-1}
+ .recommendation-grid{grid-template-columns:1fr}
+ .signal-levels{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
