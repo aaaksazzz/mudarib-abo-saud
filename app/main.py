@@ -7,7 +7,7 @@ from .scanner import scan_market
 from .market_data import ticker_snapshot
 
 BUILD_ID = "stp-2026-12-27-independent-scanner-v1"
-app=FastAPI(title="STP Global Market Terminal",version="1.1.0",description="Multi-market research and paper trading terminal")
+app=FastAPI(title="STP Global Market Terminal",version="1.2.0",description="Multi-market research and paper trading terminal")
 
 @app.middleware("http")
 async def prevent_stale_cache(request: Request, call_next):
