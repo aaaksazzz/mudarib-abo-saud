@@ -1,5 +1,5 @@
 from fastapi import FastAPI, Request, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from .universe import MARKETS, TIMEFRAMES, US_FUTURES_GROUPS
@@ -25,13 +25,25 @@ templates=Jinja2Templates(directory="templates")
 
 @app.get("/",response_class=HTMLResponse)
 async def home(request:Request):
- return templates.TemplateResponse("index.html",{"request":request,"markets":MARKETS,"futures_groups":US_FUTURES_GROUPS,"active_market":None,"page_title":"الرئيسية","canonical_path":"/","build_id":BUILD_ID})
+ return templates.TemplateResponse("index.html",{"request":request,"markets":MARKETS,"futures_groups":US_FUTURES_GROUPS,"active_market":None,"page_title":"الرئيسية","canonical_path":"/","canonical_url":str(request.base_url).rstrip("/")+"/","build_id":BUILD_ID})
 
 @app.get("/market/{market}",response_class=HTMLResponse)
 async def market_page(request: Request, market: str):
  if market not in MARKETS: raise HTTPException(404,"Unknown market")
  label=MARKETS[market]["label"]
- return templates.TemplateResponse("index.html",{"request":request,"markets":MARKETS,"futures_groups":US_FUTURES_GROUPS,"active_market":market,"page_title":label,"canonical_path":f"/market/{market}","build_id":BUILD_ID})
+ return templates.TemplateResponse("index.html",{"request":request,"markets":MARKETS,"futures_groups":US_FUTURES_GROUPS,"active_market":market,"page_title":label,"canonical_path":f"/market/{market}","canonical_url":str(request.base_url).rstrip("/")+f"/market/{market}","build_id":BUILD_ID})
+
+@app.get("/robots.txt", response_class=PlainTextResponse)
+async def robots():
+ return "User-agent: *\\nAllow: /\\nDisallow: /api/\\nSitemap: https://web--mudarib-abo-saud--bn5qcyddt9b4.code.run/sitemap.xml\\n"
+
+@app.get("/sitemap.xml")
+async def sitemap():
+ base = "https://web--mudarib-abo-saud--bn5qcyddt9b4.code.run"
+ paths = ["/"] + [f"/market/{key}" for key in MARKETS]
+ urls = "".join(f"<url><loc>{base}{path}</loc></url>" for path in paths)
+ xml = '<?xml version="1.0" encoding="UTF-8"?>' + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + urls + '</urlset>'
+ return PlainTextResponse(xml, media_type="application/xml")
 
 @app.get("/health")
 async def health():
