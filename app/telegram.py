@@ -21,9 +21,9 @@ def telegram_status():
     ready = bool(os.getenv("TELEGRAM_API_ID") and os.getenv("TELEGRAM_API_HASH") and os.getenv("TELEGRAM_SESSION"))
     channels = [x.strip() for x in os.getenv("TELEGRAM_CHANNELS","").split(",") if x.strip()]
     return {"connected": ready, "configured": ready, "channels": channels,
-            "source":"Telegram only",
-            "message":"جاهز لجلب توصيات القنوات" if ready and channels else
-            "يلزم إعداد TELEGRAM_API_ID وTELEGRAM_API_HASH وTELEGRAM_SESSION وTELEGRAM_CHANNELS في متغيرات الخدمة"}
+            "source":"Telegram global search",
+            "message":"جاهز للبحث العام في تيليجرام" if ready else
+            "يلزم إعداد TELEGRAM_API_ID وTELEGRAM_API_HASH وTELEGRAM_SESSION في متغيرات الخدمة"}
 
 def _market_match(market, text, symbol):
     t = text.upper()
