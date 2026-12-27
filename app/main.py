@@ -4,6 +4,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from .universe import MARKETS, TIMEFRAMES, US_FUTURES_GROUPS
 from .telegram import telegram_status, scan_telegram_market
+from .market_data import ticker_snapshot
 
 BUILD_ID = "stp-2026-12-27-telegram-only"
 app=FastAPI(title="STP Global Market Terminal",version="1.1.0",description="Telegram-only research and paper trading terminal")
@@ -38,6 +39,25 @@ async def health():
 
 @app.get("/api/markets")
 async def markets(): return {"markets":MARKETS,"timeframes":list(TIMEFRAMES),"futures_groups":US_FUTURES_GROUPS}
+
+@app.get("/api/market-direction/{market}")
+async def market_direction(market: str):
+ if market not in MARKETS: raise HTTPException(404,"Unknown market")
+ try:
+  rows, provider, data_status = await ticker_snapshot(market)
+  bullish = sum(1 for row in rows if (row.get("change_pct") or 0) > 0)
+  bearish = sum(1 for row in rows if (row.get("change_pct") or 0) < 0)
+  neutral = max(0, len(rows) - bullish - bearish)
+  total = len(rows)
+  pct = lambda n: round((n / total) * 100, 1) if total else 0
+  return {"market":market,"provider":provider,"data_status":data_status,
+   "total":total,"bullish":bullish,"bearish":bearish,"neutral":neutral,
+   "bullish_pct":pct(bullish),"bearish_pct":pct(bearish),"neutral_pct":pct(neutral),
+   "basis":"نسبة التغير السعري اليومي للأدوات التي أعادها مزود البيانات",
+   "updated_at":__import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()}
+ except Exception as exc:
+  return JSONResponse(status_code=503,content={"market":market,"data_status":"unavailable",
+   "total":0,"bullish":0,"bearish":0,"neutral":0,"error":str(exc)[:200]})
 
 @app.get("/api/telegram/status")
 async def telegram(): return telegram_status()
