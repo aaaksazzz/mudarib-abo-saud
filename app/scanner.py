@@ -9,19 +9,17 @@ from pathlib import Path
 
 from .market_data import ticker_snapshot, history, binance_klines
 from .signals import analyze
-from .universe import MARKETS, TIMEFRAMES
+from .universe import MARKETS, TIMEFRAMES, eligible_market_rows
 
 DB_PATH = Path(os.getenv("STP_SCANNER_DB", "./data/market_scanner.sqlite3"))
 _DB_LOCK = asyncio.Lock()
 _SCAN_LOCKS = {}
 _SCAN_LOCKS_GUARD = asyncio.Lock()
-_CRYPTO_MIN_QUOTE_VOLUME = 1_000_000
 _CRYPTO_BATCH_SIZE = 40
-_STABLE_BASES = {"USDC", "FDUSD", "TUSD", "USDP", "DAI", "USDE", "USDS", "BUSD"}
-_SCANNER_VERSION = 2
+_SCANNER_VERSION = 3
 
 
-def market_bias(rows, threshold_pct=8.0):
+def market_bias(rows, threshold_pct=8.0, minimum_count=5):
     """Return BUY/SELL only when daily market breadth has a decisive lead."""
     valid = []
     for row in rows:
@@ -31,7 +29,7 @@ def market_bias(rows, threshold_pct=8.0):
             continue
         if math.isfinite(value):
             valid.append(value)
-    if not valid:
+    if len(valid) < minimum_count:
         return "UNAVAILABLE"
     bullish = sum(value > 0 for value in valid)
     bearish = sum(value < 0 for value in valid)
@@ -219,28 +217,24 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
         }
 
     provider_universe_size = len(rows)
+    rows = eligible_market_rows(market, rows)
     bias = market_bias(rows)
     rows = sorted(rows, key=lambda row: float(row.get("quote_volume") or 0), reverse=True)
-    minimum_turnover = None
-    if market in ("us_stocks", "saudi"):
-        minimum_turnover = 1_000_000
-        rows = [row for row in rows if float(row.get("quote_volume") or 0) >= minimum_turnover]
-    if market in ("crypto_spot", "crypto_futures"):
-        rows = [
-            row for row in rows
-            if float(row.get("quote_volume") or 0) >= _CRYPTO_MIN_QUOTE_VOLUME
-            and row.get("symbol", "").endswith("USDT")
-            and row.get("symbol", "")[:-4] not in _STABLE_BASES
-        ]
-        offset = _cursor(market) % max(len(rows), 1)
-        rotated = rows[offset:] + rows[:offset]
-        selected = rotated[:min(limit, _CRYPTO_BATCH_SIZE)]
-        next_offset = (offset + len(selected)) % max(len(rows), 1)
-    else:
-        offset = _cursor(market) % max(len(rows), 1)
-        rotated = rows[offset:] + rows[:offset]
-        selected = rotated[:min(limit, 40)]
-        next_offset = (offset + len(selected)) % max(len(rows), 1)
+    minimum_turnover = 1_000_000 if market in ("crypto_spot", "crypto_futures", "us_stocks", "saudi") else None
+    if not rows:
+        return {
+            "market": market, "timeframe": timeframe, "provider": provider,
+            "data_status": "unavailable", "signals": [], "count": 0, "scanned": 0,
+            "universe_size": 0, "provider_universe_size": provider_universe_size,
+            "market_bias": "UNAVAILABLE", "scanned_symbols": [],
+            "cached": False, "interval_hours": interval_hours,
+            "message": "لا توجد أدوات مؤهلة بعد تطبيق شروط السيولة والبيانات.",
+        }
+
+    offset = _cursor(market) % len(rows)
+    rotated = rows[offset:] + rows[:offset]
+    selected = rotated[:min(limit, _CRYPTO_BATCH_SIZE)]
+    next_offset = (offset + len(selected)) % len(rows)
 
     semaphore = asyncio.Semaphore(8)
     outcomes = await asyncio.gather(*[

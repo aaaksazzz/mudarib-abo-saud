@@ -1,4 +1,4 @@
-const VERSION="stp-pwa-v2";
+const VERSION="stp-pwa-v3";
 const STATIC_CACHE=VERSION+"-static";
 const PAGE_CACHE=VERSION+"-pages";
 const STATIC_ASSETS=["/static/app.css","/static/app.js","/static/manifest.webmanifest","/static/icon.svg","/static/offline.html"];

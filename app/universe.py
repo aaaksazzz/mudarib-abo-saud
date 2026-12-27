@@ -1,4 +1,5 @@
 """Explicit market universes and honest provider coverage metadata."""
+import math
 MARKETS = {
  "us_stocks": {"label":"الأسهم الأمريكية","provider":"Yahoo Finance","coverage":"liquid_watchlist","symbols":[
   "SPY","QQQ","IWM","DIA","AAPL","MSFT","NVDA","AMZN","META","GOOGL","GOOG","TSLA","AVGO","BRK-B","LLY","JPM","WMT","V","MA","XOM","COST","ORCL","NFLX","HD","PG","JNJ","ABBV","BAC","KO","CRM","CVX","AMD","ADBE","PEP","CSCO","MRK","TMO","ACN","MCD","LIN","WFC","GE","IBM","QCOM","CAT","AMAT","INTU","DIS","UBER","PLTR","SMCI","MU","PANW","NOW","GS","MS","SHOP","ARM","COIN","HOOD"
@@ -18,3 +19,28 @@ MARKETS = {
 }
 TIMEFRAMES={"15m":"15m","1h":"1h","4h":"4h","1d":"1d","1w":"1wk","1M":"1mo"}
 US_FUTURES_GROUPS={"مؤشرات":["ES=F","NQ=F","YM=F","RTY=F"],"المصغّرة":["MES=F","MNQ=F","MYM=F","M2K=F"],"المعادن":["GC=F","MGC=F","SI=F","SIL=F","HG=F"],"الطاقة":["CL=F","MCL=F","NG=F","RB=F"],"السندات والعملات":["ZB=F","ZN=F","ZF=F","6E=F","6J=F","6B=F"]}
+
+
+_STABLE_BASES = {"USDC", "FDUSD", "TUSD", "USDP", "DAI", "USDE", "USDS", "BUSD"}
+
+
+def eligible_market_rows(market, rows):
+    """Apply the exact same liquid instrument universe to breadth and scanning."""
+    eligible = []
+    for row in rows:
+        try:
+            turnover = float(row.get("quote_volume") or 0)
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(turnover) or turnover <= 0:
+            continue
+        symbol = str(row.get("symbol") or "")
+        if market in ("crypto_spot", "crypto_futures"):
+            if turnover < 1_000_000 or not symbol.endswith("USDT"):
+                continue
+            if symbol[:-4] in _STABLE_BASES:
+                continue
+        elif market in ("us_stocks", "saudi") and turnover < 1_000_000:
+            continue
+        eligible.append(row)
+    return eligible

@@ -2,6 +2,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 
 from app.scanner import _closed_candles, _higher_timeframe, market_bias, _filter_signals_by_bias
+from app.universe import eligible_market_rows
 
 
 class ScannerUtilityTests(unittest.TestCase):
@@ -23,11 +24,24 @@ class ScannerUtilityTests(unittest.TestCase):
         result = _closed_candles(candles, "1h")
         self.assertEqual(len(result), 2)
 
+    def test_liquid_universe_is_shared_and_market_specific(self):
+        rows = [
+            {"symbol": "BTCUSDT", "quote_volume": 2_000_000, "change_pct": 1},
+            {"symbol": "USDCUSDT", "quote_volume": 9_000_000, "change_pct": 1},
+            {"symbol": "LOWUSDT", "quote_volume": 500_000, "change_pct": 1},
+            {"symbol": "ETHBTC", "quote_volume": 9_000_000, "change_pct": 1},
+        ]
+        self.assertEqual([x["symbol"] for x in eligible_market_rows("crypto_futures", rows)], ["BTCUSDT"])
+        equity = [{"symbol": "AAPL", "quote_volume": 2_000_000}, {"symbol": "SMALL", "quote_volume": 999_999}]
+        self.assertEqual([x["symbol"] for x in eligible_market_rows("us_stocks", equity)], ["AAPL"])
+        self.assertEqual([x["symbol"] for x in eligible_market_rows("saudi", equity)], ["AAPL"])
+
     def test_market_bias_requires_decisive_breadth(self):
         self.assertEqual(market_bias([{"change_pct": 1}] * 9 + [{"change_pct": -1}]), "BUY")
         self.assertEqual(market_bias([{"change_pct": -1}] * 9 + [{"change_pct": 1}]), "SELL")
         self.assertEqual(market_bias([{"change_pct": 1}] * 5 + [{"change_pct": -1}] * 5), "NEUTRAL")
         self.assertEqual(market_bias([{"change_pct": None}]), "UNAVAILABLE")
+        self.assertEqual(market_bias([{"change_pct": 1}] * 4), "UNAVAILABLE")
 
     def test_signal_filter_never_allows_countertrend_or_neutral_trades(self):
         signals = [{"result": {"direction": "BUY"}}, {"result": {"direction": "SELL"}}]
