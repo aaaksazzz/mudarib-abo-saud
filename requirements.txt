@@ -6,4 +6,3 @@ pandas==2.2.3
 numpy==2.2.4
 yfinance==0.2.65
 python-multipart==0.0.20
-telethon==1.45.0
