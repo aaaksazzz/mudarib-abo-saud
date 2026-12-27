@@ -35,21 +35,25 @@ class SignalAnalysisTests(unittest.TestCase):
         candles[-1]["high"] = candles[-1]["close"] - 1
         self.assertEqual(analyze(candles)["status"], "invalid_data")
 
-    def test_bullish_trend_returns_complete_levels(self):
+    def test_original_buy_is_reversed_to_sell_with_sell_levels(self):
         result = analyze(self.candles("up"))
         self.assertEqual(result["status"], "candidate")
-        self.assertEqual(result["direction"], "BUY")
-        self.assertEqual(len(result["targets"]), 3)
-        self.assertLess(result["stop"], result["entry"])
-        self.assertTrue(result["targets"][0] < result["targets"][1] < result["targets"][2])
-
-    def test_bearish_trend_returns_complete_levels(self):
-        result = analyze(self.candles("down"))
-        self.assertEqual(result["status"], "candidate")
+        self.assertEqual(result["diagnostics"]["original_direction"], "BUY")
         self.assertEqual(result["direction"], "SELL")
+        self.assertTrue(result["diagnostics"]["inverse_strategy"])
         self.assertEqual(len(result["targets"]), 3)
         self.assertGreater(result["stop"], result["entry"])
         self.assertTrue(result["targets"][0] > result["targets"][1] > result["targets"][2])
+
+    def test_original_sell_is_reversed_to_buy_with_buy_levels(self):
+        result = analyze(self.candles("down"))
+        self.assertEqual(result["status"], "candidate")
+        self.assertEqual(result["diagnostics"]["original_direction"], "SELL")
+        self.assertEqual(result["direction"], "BUY")
+        self.assertTrue(result["diagnostics"]["inverse_strategy"])
+        self.assertEqual(len(result["targets"]), 3)
+        self.assertLess(result["stop"], result["entry"])
+        self.assertTrue(result["targets"][0] < result["targets"][1] < result["targets"][2])
 
 
 if __name__ == "__main__":

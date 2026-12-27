@@ -16,7 +16,7 @@ _DB_LOCK = asyncio.Lock()
 _SCAN_LOCKS = {}
 _SCAN_LOCKS_GUARD = asyncio.Lock()
 _CRYPTO_BATCH_SIZE = 40
-_SCANNER_VERSION = 3
+_SCANNER_VERSION = 4
 
 
 def market_bias(rows, threshold_pct=8.0, minimum_count=5):
@@ -241,7 +241,9 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
         _analyze_symbol(market, row["symbol"], timeframe, semaphore) for row in selected
     ])
     signals = [item for item, error in outcomes if item]
-    signals = _filter_signals_by_bias(signals, bias)
+    # Inverse strategy publishes the side opposite the broad-market bias.
+    strategy_bias = {"BUY": "SELL", "SELL": "BUY"}.get(bias, bias)
+    signals = _filter_signals_by_bias(signals, strategy_bias)
     errors = {}
     for item, error in outcomes:
         if error:
@@ -253,6 +255,8 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
         "timeframe": timeframe,
         "scanner_version": _SCANNER_VERSION,
         "market_bias": bias,
+        "strategy_bias": strategy_bias,
+        "strategy_mode": "INVERSE",
         "provider": provider,
         "provider_status": data_status,
         "data_status": ("available" if signals else "partial" if errors or data_status == "partial" else "scanned_no_candidates"),

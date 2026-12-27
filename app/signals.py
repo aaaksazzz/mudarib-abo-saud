@@ -140,8 +140,11 @@ def analyze(candles):
         minus_di > plus_di and adx >= 18,
     ]
     bull_score, bear_score = sum(bullish_votes), sum(bearish_votes)
-    direction = "BUY" if bull_score >= 3 and bull_score > bear_score else "SELL" if bear_score >= 3 and bear_score > bull_score else "NEUTRAL"
-    methods = ["EMA20/EMA50","RSI14","MACD12/26/9","ATR14","ADX14","Supertrend(3,14)",
+    raw_direction = "BUY" if bull_score >= 3 and bull_score > bear_score else "SELL" if bear_score >= 3 and bear_score > bull_score else "NEUTRAL"
+    # Inverse strategy: reverse only confirmed directional candidates.
+    # NEUTRAL remains NEUTRAL; risk levels are calculated for the reversed side.
+    direction = {"BUY": "SELL", "SELL": "BUY"}.get(raw_direction, "NEUTRAL")
+    methods = ["EMA20/EMA50","RSI14","MACD12/26/9","ATR14","ADX14","Supertrend(3,14)","INVERSE_DIRECTION",
                "Bollinger20","Swing support/resistance","Fibonacci swing range","Volume confirmation"]
     swing_range = recent_high - recent_low
     fibonacci = {str(level):round(recent_high-swing_range*level,8) for level in (0.236,0.382,0.5,0.618,0.786)}
@@ -157,7 +160,8 @@ def analyze(candles):
         "bollinger_lower":round(lower_band,8),"swing_high":round(recent_high,8),
         "swing_low":round(recent_low,8),"fibonacci_retracements":fibonacci,
         "volume_profile_poc":volume_poc,"volume_confirmed":volume_confirmed,
-        "bullish_votes":bull_score,"bearish_votes":bear_score}
+        "bullish_votes":bull_score,"bearish_votes":bear_score,
+        "original_direction":raw_direction,"inverse_strategy":True}
     if direction == "NEUTRAL" or atr <= 0:
         return {"status":"no_signal","direction":direction,"reason":"تأكيد المؤشرات الفنية غير كافٍ أو الاتجاه متعارض",
                 "method":", ".join(methods),"diagnostics":diagnostics}
@@ -171,5 +175,5 @@ def analyze(candles):
         "targets":[round(entry+sign*risk*x,8) for x in (1.5,2.5,3.5)],
         "risk_reward":3.5,"method":", ".join(methods),
         "confidence":round(max(bull_score,bear_score)/5*100,1),
-        "reason":"اتفاق ثلاثة مؤشرات أو أكثر مع بنية الاتجاه؛ مستويات بحثية لا تضمن تحقق الأهداف",
+        "reason":f"الاستراتيجية العكسية: الإشارة الأصلية {raw_direction} انعكست إلى {direction} بعد تأكيد ثلاثة مؤشرات أو أكثر؛ مستويات بحثية لا تضمن تحقق الأهداف",
         "diagnostics":diagnostics}
