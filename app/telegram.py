@@ -78,11 +78,58 @@ def _extract(text, channel, msg_id, sent_at):
     if not targets:
         v = price([r"(?:TP|TAKE\s*PROFIT|TARGET|الهدف)\s*[:=@-]?\s*([0-9]+(?:\.[0-9]+)?)"])
         if v is not None: targets.append(v)
-    if entry is None or stop is None or not targets or not symbol: return None
+    if not symbol: return None
     tf = re.search(r"\b(15M|30M|1H|2H|4H|1D|1W|1M)\b", upper)
-    return {"symbol":symbol,"result":{"status":"candidate","direction":direction,"entry":entry,"stop":stop,
-            "targets":targets,"timeframe":tf.group(1).lower() if tf else "غير محدد"},
-            "source_channel":channel,"message_id":msg_id,"published_at":sent_at.isoformat()}
+    return {"symbol":symbol,"result":{"status":"source_idea","direction":direction,"entry":entry,"stop":stop,
+            "targets":targets,"timeframe":tf.group(1).lower() if tf else "4h"},
+            "source_channel":channel,"message_id":msg_id,"published_at":sent_at.isoformat(),
+            "source_completeness":int(entry is not None)+int(stop is not None)+len(targets)}
+
+
+async def _complete_from_technical(market, signal):
+    """Use technical analysis only to complete missing levels from a Telegram idea."""
+    result = signal.get("result") or {}
+    missing = result.get("entry") is None or result.get("stop") is None or not result.get("targets")
+    if not missing:
+        result["completion_source"] = "telegram"
+        return signal
+    try:
+        from .market_data import binance_klines, history
+        from .signals import analyze
+        symbol = signal["symbol"]
+        timeframe = result.get("timeframe") or "4h"
+        if timeframe not in ("15m","1h","4h","1d","1w","1M"):
+            timeframe = "4h"
+        if market in ("crypto_spot","crypto_futures"):
+            pair = symbol if symbol.endswith(("USDT","USDC")) else symbol + "USDT"
+            candles = await binance_klines(pair, timeframe, futures=(market=="crypto_futures"), limit=300)
+        else:
+            yahoo_symbol = symbol
+            if market == "saudi" and not yahoo_symbol.endswith(".SR"):
+                yahoo_symbol += ".SR"
+            elif market == "forex_metals" and yahoo_symbol in ("XAUUSD","XAGUSD"):
+                yahoo_symbol = "GC=F" if yahoo_symbol=="XAUUSD" else "SI=F"
+            elif market == "forex_metals" and len(yahoo_symbol)==6 and yahoo_symbol.isalpha():
+                yahoo_symbol += "=X"
+            candles = await asyncio.to_thread(history, yahoo_symbol, timeframe)
+        technical = analyze(candles)
+        if technical.get("status") != "candidate" or technical.get("direction") != result.get("direction"):
+            result["completion_status"] = "not_confirmed_by_technical_data"
+            signal["result"] = result
+            return signal
+        for field in ("entry","stop","targets"):
+            if result.get(field) is None or result.get(field)==[]:
+                result[field] = technical[field]
+        result["completion_source"] = "telegram_plus_technical"
+        result["technical_method"] = technical.get("method")
+        result["timeframe"] = timeframe
+        signal["result"] = result
+        return signal
+    except Exception as exc:
+        result["completion_status"] = "technical_data_unavailable"
+        result["completion_error"] = type(exc).__name__
+        signal["result"] = result
+        return signal
 
 def _fresh_signal(signal, now_utc=None, max_age_hours=24):
     """Reject expired, future-dated, or structurally invalid trade ideas."""
@@ -317,9 +364,14 @@ async def scan_telegram_market(market, interval_hours):
                     errors.append(type(exc).__name__+": "+str(exc)[:160])
         finally:
             await client.disconnect()
-        # Keep only trade ideas published within the rolling 24-hour window.
-        freshness_now = datetime.now(timezone.utc)
-        signals = [signal for signal in signals if _fresh_signal(signal, freshness_now, 24)]
+        # Telegram is primary. Technical analysis only fills missing levels,
+        # and only when its direction confirms the channel idea.
+        completed = []
+        for signal in signals:
+            signal = await _complete_from_technical(market, signal)
+            if _fresh_signal(signal, datetime.now(timezone.utc), 24):
+                completed.append(signal)
+        signals = completed
         for ticker,stat in mention_stats.items():
             stat["channel_count"]=len(stat["channels"]); stat["channels"]=sorted(stat["channels"])
             stat["popularity_score"]=round(stat["mention_count"]*10+stat["channel_count"]*5+stat["views"]*.001+stat["forwards"]*.5+stat["replies"]*.25,2)
