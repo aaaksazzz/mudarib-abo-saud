@@ -55,9 +55,12 @@ def _adx(highs, lows, closes, period=14):
         mdi = 100 * mean(minus_dm[i-period+1:i+1]) / atr
         denom = pdi + mdi
         dx_values.append((100 * abs(pdi-mdi) / denom) if denom else 0)
+    denominator = mean(tr[-period:])
+    if denominator <= 0:
+        return 0.0, 0.0, 0.0
     return (mean(dx_values[-period:]) if dx_values else 0,
-            (100 * mean(plus_dm[-period:]) / mean(tr[-period:])),
-            (100 * mean(minus_dm[-period:]) / mean(tr[-period:])))
+            (100 * mean(plus_dm[-period:]) / denominator),
+            (100 * mean(minus_dm[-period:]) / denominator))
 
 
 def _supertrend(highs, lows, closes, atr_values, multiplier=3):
