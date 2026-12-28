@@ -7,9 +7,10 @@ from fastapi.templating import Jinja2Templates
 from .universe import MARKETS, TIMEFRAMES, US_FUTURES_GROUPS, eligible_market_rows
 from .scanner import scan_market, market_bias
 from .market_data import ticker_snapshot
+from .deep_research import deep_research
 
-BUILD_ID = "stp-2026-12-27-audit-hardening-v3"
-app=FastAPI(title="STP Global Market Terminal",version="1.4.1",description="Multi-market research and paper trading terminal")
+BUILD_ID = "stp-deep-intelligence-2026-12-28-v1"
+app=FastAPI(title="STP Global Market Terminal",version="1.5.0",description="Multi-market research and paper trading terminal")
 
 @app.middleware("http")
 async def prevent_stale_cache(request: Request, call_next):
@@ -32,6 +33,20 @@ templates=Jinja2Templates(directory="templates")
 @app.get("/",response_class=HTMLResponse)
 async def home(request:Request):
  return templates.TemplateResponse("index.html",{"request":request,"markets":MARKETS,"futures_groups":US_FUTURES_GROUPS,"active_market":None,"page_title":"الرئيسية","canonical_path":"/","canonical_url":str(request.base_url).rstrip("/")+"/","build_id":BUILD_ID})
+
+@app.get("/deep-research",response_class=HTMLResponse)
+async def deep_research_page(request: Request):
+ return templates.TemplateResponse("deep-research.html",{"request":request,"page_title":"المحلل العميق الذكي","build_id":BUILD_ID})
+
+@app.get("/api/deep-research/{symbol}")
+async def deep_research_api(symbol: str, period: str = "1y", interval: str = "1d"):
+ try:
+  return await deep_research(symbol, period, interval)
+ except ValueError as exc:
+  raise HTTPException(400, str(exc))
+ except Exception:
+  logging.exception("Deep research failed for %s", symbol)
+  raise HTTPException(503, "تعذر جلب بيانات الدراسة من المزود حالياً")
 
 @app.get("/market/{market}",response_class=HTMLResponse)
 async def market_page(request: Request, market: str):
@@ -79,7 +94,7 @@ async def service_worker():
 
 @app.get("/health")
 async def health():
- return {"status":"ok","service":"STP","version":"1.4.1","build_id":BUILD_ID,"trade_source":"public_market_data"}
+ return {"status":"ok","service":"STP","version":"1.5.0","build_id":BUILD_ID,"trade_source":"public_market_data"}
 
 @app.get("/api/markets")
 async def markets(): return {"markets":MARKETS,"timeframes":list(TIMEFRAMES),"futures_groups":US_FUTURES_GROUPS}
