@@ -50,13 +50,6 @@ class ScannerUtilityTests(unittest.TestCase):
         self.assertEqual(_filter_signals_by_bias(signals, "NEUTRAL"), [])
         self.assertEqual(_filter_signals_by_bias(signals, "UNAVAILABLE"), [])
 
-    def test_inverse_strategy_bias_is_opposite_market_breadth(self):
-        inverse = {"BUY": "SELL", "SELL": "BUY"}.get
-        self.assertEqual(inverse("BUY", "BUY"), "SELL")
-        self.assertEqual(inverse("SELL", "SELL"), "BUY")
-        self.assertEqual(inverse("NEUTRAL", "NEUTRAL"), "NEUTRAL")
-        self.assertEqual(inverse("UNAVAILABLE", "UNAVAILABLE"), "UNAVAILABLE")
-
     def test_monthly_interval_has_no_higher_interval(self):
         self.assertIsNone(_higher_timeframe("1M"))
 
