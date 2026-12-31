@@ -52,3 +52,8 @@ async function runAnalysis(){
 if($("#run-analysis"))$("#run-analysis").addEventListener("click",runAnalysis);
 $("#theme-toggle")?.addEventListener("click",()=>document.body.classList.toggle("light"));
 if(market)runAnalysis();
+
+let installPrompt=null;
+window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();installPrompt=event;const button=$("#install-app");if(button)button.hidden=false;});
+$("#install-app")?.addEventListener("click",async()=>{if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;$("#install-app").hidden=true;});
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));
