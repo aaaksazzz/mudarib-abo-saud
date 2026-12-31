@@ -134,14 +134,39 @@ async def scan(market: str, interval_hours: int = 24, timeframe: str = "auto", l
  if timeframe != "auto" and timeframe not in TIMEFRAMES: raise HTTPException(400,"Unsupported timeframe")
  try:
   study = await study_market(market)
-  result = await scan_market(market, interval_hours, timeframe, limit, study["market_direction"])
-  result["study_summary"] = study.get("market_summary")
-  result["study_conviction"] = study.get("conviction")
+  bias = study["market_direction"]
+  if bias not in ("BUY", "SELL"):
+   return {"market":market,"timeframe":"auto","market_bias":bias,"data_status":"study_not_decisive",
+    "signals":[],"count":0,"scanned":0,"message":"اتجاه السوق غير حاسم؛ لا توجد صفقة مناسبة حالياً."}
+  if timeframe == "auto":
+   reports = {row.get("timeframe"):row for row in study.get("timeframe_study",[])}
+   preference = ("1h","15m","4h","1d","1w","1M")
+   ranked = [tf for tf in preference if tf in reports and reports[tf].get("direction") == bias]
+   if not ranked:
+    return {"market":market,"timeframe":"auto","market_bias":bias,"data_status":"no_aligned_timeframe",
+     "signals":[],"count":0,"scanned":0,"message":"لم يظهر فاصل زمني متوافق بما يكفي مع اتجاه السوق."}
+   attempts=[]
+   result=None
+   for candidate_tf in ranked:
+    attempt=await scan_market(market,interval_hours,candidate_tf,limit,bias)
+    attempts.append({"timeframe":candidate_tf,"scanned":attempt.get("scanned",0),
+     "count":attempt.get("count",0),"data_status":attempt.get("data_status")})
+    if attempt.get("signals"):
+     result=attempt
+     break
+   if result is None:
+    result=attempt
+   result["auto_timeframe"]=True
+   result["timeframe_attempts"]=attempts
+  else:
+   result=await scan_market(market,interval_hours,timeframe,limit,bias)
+  result["study_summary"]=study.get("market_summary")
+  result["study_conviction"]=study.get("conviction")
   return result
  except ValueError as exc:
   raise HTTPException(400,str(exc))
  except Exception:
-  logging.exception("Market scan failed for %s %s", market, timeframe)
+  logging.exception("Market scan failed for %s %s",market,timeframe)
   return JSONResponse(status_code=503,content={"market":market,"timeframe":timeframe,
    "data_status":"unavailable","signals":[],"count":0,"scanned":0,
    "message":"تعذر فحص بيانات السوق حالياً","error":"Market data temporarily unavailable"})
