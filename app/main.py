@@ -10,7 +10,7 @@ from .market_data import ticker_snapshot
 from .research import study_market
 
 BUILD_ID = "stp-2027-01-01-ai-context-v2"
-app=FastAPI(title="STP Global Market Terminal",version="2.0.0",description="Multi-market research and paper trading terminal")
+app=FastAPI(title="SMART MARKET AI — Study-First Global Research Terminal",version="2.0.0",description="Study each market first, then find one aligned paper-trading opportunity")
 
 @app.middleware("http")
 async def prevent_stale_cache(request: Request, call_next):
