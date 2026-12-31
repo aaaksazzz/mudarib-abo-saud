@@ -1,4 +1,4 @@
-"""Market-wide study stage. It does not create trade recommendations."""
+"""Evidence-led market study: breadth, multi-timeframe context and benchmark leaders."""
 import asyncio
 import math
 from datetime import datetime, timezone
@@ -6,13 +6,80 @@ from datetime import datetime, timezone
 from .market_data import ticker_snapshot
 from .scanner import _candles
 from .signals import analyze
-from .universe import MARKETS, TIMEFRAMES, eligible_market_rows
+from .universe import MARKETS, eligible_market_rows
+
+TIMEFRAMES = ("15m", "1h", "4h", "1d", "1w")
+CRYPTO_BENCHMARKS = ("BTCUSDT", "ETHUSDT", "XRPUSDT")
 
 
 def _direction(result):
-    if result.get("status") != "candidate":
-        return "NEUTRAL"
-    return result.get("direction", "NEUTRAL")
+    return result.get("direction", "NEUTRAL") if result.get("status") == "candidate" else "NEUTRAL"
+
+
+def _pct(value):
+    return round(value, 1) if value is not None and math.isfinite(value) else None
+
+
+def _bias_from_breadth(up_pct, down_pct, total):
+    if total < 5:
+        return "UNAVAILABLE"
+    if down_pct >= 55 and down_pct - up_pct >= 8:
+        return "SELL"
+    if up_pct >= 55 and up_pct - down_pct >= 8:
+        return "BUY"
+    return "NEUTRAL"
+
+
+def _timeframe_bias(up, down, total):
+    if total < 4:
+        return "UNAVAILABLE"
+    if down / total >= .55 and down > up:
+        return "SELL"
+    if up / total >= .55 and up > down:
+        return "BUY"
+    return "NEUTRAL"
+
+
+async def _technical_direction(market, symbol, timeframe, semaphore):
+    async with semaphore:
+        try:
+            candles = await _candles(market, symbol, timeframe)
+            if len(candles) < 60:
+                return None
+            result = analyze(candles)
+            return {
+                "symbol": symbol, "timeframe": timeframe,
+                "direction": _direction(result),
+                "status": result.get("status"),
+                "confidence": result.get("confidence", 0),
+                "price": candles[-1]["close"],
+            }
+        except Exception:
+            return None
+
+
+def _asset_story(asset, reports):
+    by_tf = {x["timeframe"]: x for x in reports}
+    short = [by_tf[t]["direction"] for t in ("15m", "1h") if t in by_tf]
+    higher = [by_tf[t]["direction"] for t in ("4h", "1d", "1w") if t in by_tf]
+    short_up = short.count("BUY") >= 1 and short.count("BUY") > short.count("SELL")
+    higher_down = higher.count("SELL") >= 2
+    higher_up = higher.count("BUY") >= 2
+    if higher_down and short_up:
+        state, narrative = "BOUNCE_IN_DOWNTREND", "ارتداد صاعد قصير داخل اتجاه أعلى هابط؛ لا يُعامل كانعكاس مؤكد."
+    elif higher_up and short.count("SELL") > short.count("BUY"):
+        state, narrative = "PULLBACK_IN_UPTREND", "تصحيح هابط قصير داخل اتجاه أعلى صاعد؛ لا يُعامل كانعكاس مؤكد."
+    elif higher_down:
+        state, narrative = "DOWNTREND", "الاتجاه الهابط ظاهر على الأطر الأعلى."
+    elif higher_up:
+        state, narrative = "UPTREND", "الاتجاه الصاعد ظاهر على الأطر الأعلى."
+    elif short_up:
+        state, narrative = "SHORT_TERM_BULLISH", "زخم صاعد قصير، والاتجاه الأعلى لم يتأكد بعد."
+    elif short.count("SELL") > short.count("BUY"):
+        state, narrative = "SHORT_TERM_BEARISH", "زخم هابط قصير، والاتجاه الأعلى لم يتأكد بعد."
+    else:
+        state, narrative = "MIXED", "الإشارات متباينة؛ لا يوجد اتجاه فني واضح."
+    return {"symbol": asset, "state": state, "narrative": narrative, "timeframes": reports}
 
 
 async def study_market(market):
@@ -33,65 +100,100 @@ async def study_market(market):
     bullish = sum(change > 0 for _, change in valid)
     bearish = sum(change < 0 for _, change in valid)
     neutral = total - bullish - bearish
-    up_pct = round(bullish / total * 100, 1) if total else 0
-    down_pct = round(bearish / total * 100, 1) if total else 0
-    neutral_pct = round(neutral / total * 100, 1) if total else 0
-    average_change = round(sum(change for _, change in valid) / total, 3) if total else None
-    if total < 5:
-        bias = "UNAVAILABLE"
-    elif up_pct - down_pct >= 8:
-        bias = "BUY"
-    elif down_pct - up_pct >= 8:
-        bias = "SELL"
-    else:
-        bias = "NEUTRAL"
+    up_pct = _pct(bullish / total * 100) if total else 0
+    down_pct = _pct(bearish / total * 100) if total else 0
+    neutral_pct = _pct(neutral / total * 100) if total else 0
+    average_change = _pct(sum(change for _, change in valid) / total) if total else None
+    breadth_bias = _bias_from_breadth(up_pct, down_pct, total)
 
     leaders = sorted(valid, key=lambda item: item[1], reverse=True)[:5]
     laggards = sorted(valid, key=lambda item: item[1])[:5]
-    sample = sorted((row for row, _ in valid), key=lambda row: float(row.get("quote_volume") or 0), reverse=True)[:10]
-    timeframes = ("15m", "1h", "4h", "1d", "1w")
+    liquid = sorted((row for row, _ in valid),
+                    key=lambda row: float(row.get("quote_volume") or 0), reverse=True)
+    sample = liquid[:12]
+    semaphore = asyncio.Semaphore(8)
+
     timeframe_rows = []
-    semaphore = asyncio.Semaphore(6)
-
-    async def inspect(row, timeframe):
-        async with semaphore:
-            try:
-                candles = await _candles(market, row["symbol"], timeframe)
-                if len(candles) < 60:
-                    return None
-                result = analyze(candles)
-                return {"symbol": row["symbol"], "direction": _direction(result),
-                        "status": result.get("status"), "confidence": result.get("confidence", 0)}
-            except Exception:
-                return None
-
-    for timeframe in timeframes:
-        outcomes = await asyncio.gather(*(inspect(row, timeframe) for row in sample))
-        outcomes = [item for item in outcomes if item]
-        up = sum(item["direction"] == "BUY" for item in outcomes)
-        down = sum(item["direction"] == "SELL" for item in outcomes)
+    for timeframe in TIMEFRAMES:
+        outcomes = await asyncio.gather(*(
+            _technical_direction(market, row["symbol"], timeframe, semaphore) for row in sample
+        ))
+        outcomes = [x for x in outcomes if x]
+        up = sum(x["direction"] == "BUY" for x in outcomes)
+        down = sum(x["direction"] == "SELL" for x in outcomes)
         flat = len(outcomes) - up - down
         timeframe_rows.append({
             "timeframe": timeframe, "analyzed": len(outcomes),
             "bullish": up, "bearish": down, "neutral": flat,
-            "direction": "BUY" if up > down and up >= max(3, math.ceil(len(outcomes) * .5))
-                         else "SELL" if down > up and down >= max(3, math.ceil(len(outcomes) * .5))
-                         else "NEUTRAL" if outcomes else "UNAVAILABLE",
+            "bullish_pct": _pct(up / len(outcomes) * 100) if outcomes else None,
+            "bearish_pct": _pct(down / len(outcomes) * 100) if outcomes else None,
+            "direction": _timeframe_bias(up, down, len(outcomes)),
         })
 
+    higher = [x for x in timeframe_rows if x["timeframe"] in ("4h", "1d", "1w")
+              and x["direction"] in ("BUY", "SELL")]
+    higher_buy = sum(x["direction"] == "BUY" for x in higher)
+    higher_sell = sum(x["direction"] == "SELL" for x in higher)
+    technical_bias = ("SELL" if higher_sell >= 2 and higher_sell > higher_buy else
+                      "BUY" if higher_buy >= 2 and higher_buy > higher_sell else "NEUTRAL")
+
+    if breadth_bias in ("BUY", "SELL") and technical_bias == breadth_bias:
+        bias, conviction = breadth_bias, "HIGH"
+    elif breadth_bias in ("BUY", "SELL") and technical_bias == "NEUTRAL":
+        bias, conviction = breadth_bias, "MODERATE"
+    elif technical_bias in ("BUY", "SELL") and breadth_bias == "NEUTRAL":
+        bias, conviction = technical_bias, "MODERATE"
+    elif breadth_bias == "UNAVAILABLE" and technical_bias in ("BUY", "SELL"):
+        bias, conviction = technical_bias, "LOW"
+    else:
+        bias, conviction = "NEUTRAL", "LOW"
+
+    benchmark_assets = []
+    if market in ("crypto_futures", "crypto_spot"):
+        benchmark_rows = await asyncio.gather(*(
+            _technical_direction(market, symbol, timeframe, semaphore)
+            for symbol in CRYPTO_BENCHMARKS for timeframe in ("1h", "4h", "1d")
+        ))
+        for symbol in CRYPTO_BENCHMARKS:
+            reports = [x for x in benchmark_rows if x and x["symbol"] == symbol]
+            ticker = next((change for row, change in valid if row["symbol"] == symbol), None)
+            story = _asset_story(symbol, reports)
+            story["change_24h_pct"] = _pct(ticker)
+            benchmark_assets.append(story)
+
+    short_up = any(x["direction"] == "BUY" for x in timeframe_rows if x["timeframe"] in ("15m", "1h"))
+    higher_down = sum(x["direction"] == "SELL" for x in timeframe_rows if x["timeframe"] in ("4h", "1d", "1w")) >= 2
+    if bias == "SELL" and short_up and higher_down:
+        phase = "BEARISH_WITH_BULLISH_BOUNCES"
+        phase_text = "السوق هابط إجمالاً، مع ارتدادات صاعدة قصيرة. ننتظر انتهاء الارتداد وتأكيد استئناف الهبوط قبل الشورت."
+    elif bias == "BUY" and higher_down:
+        phase = "BULLISH_WITH_BEARISH_PULLBACKS"
+        phase_text = "السوق صاعد إجمالاً، مع تصحيحات هابطة قصيرة. ننتظر انتهاء التصحيح وتأكيد استئناف الصعود."
+    elif bias == "SELL":
+        phase, phase_text = "BEARISH", "السوق يميل للهبوط؛ نبحث عن فرص بيع بعد تأكيد فني، لا أثناء ارتداد غير مكتمل."
+    elif bias == "BUY":
+        phase, phase_text = "BULLISH", "السوق يميل للصعود؛ نبحث عن فرص شراء بعد تأكيد فني، لا أثناء تصحيح غير مكتمل."
+    else:
+        phase, phase_text = "MIXED_OR_NEUTRAL", "الاتجاه غير محسوم؛ لا نُجبر النظام على إصدار صفقة."
+
     return {
-        "market": market, "provider": provider, "data_status": provider_status if total else "unavailable",
-        "market_direction": bias, "universe_size": total,
+        "market": market, "provider": provider,
+        "data_status": provider_status if total else "unavailable",
+        "market_direction": bias, "breadth_direction": breadth_bias,
+        "technical_direction": technical_bias, "conviction": conviction,
+        "market_phase": phase, "market_summary": phase_text,
+        "universe_size": total,
         "breadth": {"bullish": bullish, "bearish": bearish, "neutral": neutral,
-                    "bullish_pct": up_pct, "bearish_pct": down_pct, "neutral_pct": neutral_pct,
-                    "average_change_pct": average_change},
+                    "bullish_pct": up_pct, "bearish_pct": down_pct,
+                    "neutral_pct": neutral_pct, "average_change_pct": average_change},
         "timeframe_study": timeframe_rows,
+        "benchmarks": benchmark_assets,
         "leaders": [{"symbol": row["symbol"], "change_pct": round(change, 3)}
                     for row, change in leaders],
         "laggards": [{"symbol": row["symbol"], "change_pct": round(change, 3)}
                      for row, change in laggards],
         "technical_sample": len(sample),
-        "study_scope": "دراسة اتجاه واتساع السوق مع عينة فنية من أعلى الأدوات سيولة؛ ليست تغطية كاملة لكل شمعة لكل رمز.",
+        "study_scope": "الانتشار اليومي محسوب لكل الأدوات المؤهلة من المزود؛ الدراسة الفنية متعددة الفواصل لعينة أعلى 12 أداة سيولة، مع BTC وETH وXRP في أسواق الكريبتو.",
         "updated_at": datetime.now(timezone.utc).isoformat(),
-        "message": "اكتملت الدراسة؛ يمكن الآن البحث عن فرصة متوافقة معها." if total else "بيانات السوق غير متاحة، لذلك لا يمكن اعتماد دراسة أو البحث عن صفقة.",
+        "message": phase_text if total else "بيانات السوق غير متاحة؛ لم يتم اعتماد اتجاه أو صفقة.",
     }
