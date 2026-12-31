@@ -16,7 +16,7 @@ _DB_LOCK = asyncio.Lock()
 _SCAN_LOCKS = {}
 _SCAN_LOCKS_GUARD = asyncio.Lock()
 _CRYPTO_BATCH_SIZE = 40
-_SCANNER_VERSION = 6
+_SCANNER_VERSION = 7
 
 
 def market_bias(rows, threshold_pct=8.0, minimum_count=5):
@@ -35,11 +35,16 @@ def market_bias(rows, threshold_pct=8.0, minimum_count=5):
     bearish = sum(value < 0 for value in valid)
     up_pct = bullish / len(valid) * 100
     down_pct = bearish / len(valid) * 100
-    if up_pct - down_pct >= threshold_pct:
+    if up_pct > down_pct:
         return "BUY"
-    if down_pct - up_pct >= threshold_pct:
+    if down_pct > up_pct:
         return "SELL"
-    return "NEUTRAL"
+    average = sum(valid) / len(valid)
+    if average > 0:
+        return "BUY"
+    if average < 0:
+        return "SELL"
+    return "TIE"
 
 
 def _filter_signals_by_bias(signals, bias):
@@ -197,7 +202,7 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40, stud
 
     if study_bias not in (None, "BUY", "SELL", "NEUTRAL", "UNAVAILABLE"):
         raise ValueError("Unsupported study bias")
-    if study_bias in ("NEUTRAL", "UNAVAILABLE"):
+    if study_bias in ("NEUTRAL", "TIE", "UNAVAILABLE"):
         return {
             "market": market, "timeframe": timeframe, "market_bias": study_bias,
             "strategy_bias": study_bias, "strategy_mode": "NORMAL",
@@ -289,7 +294,7 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40, stud
         "message": (
             f"اكتمل فحص {len(selected)} أداة من أصل {len(rows)} مؤهلة وظهرت {len(signals)} فرصة متوافقة مع اتجاه السوق {bias}."
             if signals else
-            "ميل السوق متوازن أو بيانات الاتجاه غير كافية؛ تم إيقاف نشر الصفقات حتى يتضح الاتجاه."
+            "بيانات الاتجاه غير كافية؛ لا يمكن اختيار جهة تداول موثوقة."
             if bias not in ("BUY", "SELL") else
             f"اكتمل فحص {len(selected)} أداة من أصل {len(rows)} مؤهلة؛ لا توجد فرصة اجتازت شروط الاتجاه والمخاطرة."
             if selected else
