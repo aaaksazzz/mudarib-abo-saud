@@ -2,8 +2,8 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#080f1b"><meta name="description" content="منصة دراسة الأسواق العالمية ثم البحث عن الفرص المتوافقة مع اتجاه السوق.">
-<link rel="stylesheet" href="/static/research.css?v=stp-study-first-20270101">
+<meta name="theme-color" content="#080f1b"><link rel="manifest" href="/static/manifest.webmanifest"><meta name="description" content="محلل أسواق مستقل يدرس الاتجاه والسيولة والزخم ثم يبحث تلقائياً عن أفضل فرصة متوافقة.">
+<link rel="stylesheet" href="/static/research.css?v=stp-auto-analysis-20270101">
 <title>{{ page_title }} | SMART MARKET AI</title>
 </head>
 <body data-market="{{ active_market or '' }}">
@@ -13,54 +13,23 @@
   <a href="/">الرئيسية</a>
   {% for key, cfg in markets.items() if key != "options" %}<a href="/market/{{ key }}" class="{% if active_market == key %}active{% endif %}">{{ cfg.label }}</a>{% endfor %}
  </nav>
- <button class="theme-btn" id="theme-toggle" type="button" aria-label="تغيير المظهر">◐</button>
+ <button class="theme-btn" id="theme-toggle" type="button" aria-label="تغيير المظهر">◐</button><button id="install-app" class="theme-btn" type="button" hidden>تثبيت التطبيق</button>
 </header>
-
 {% if not active_market %}
 <main class="landing">
- <section class="hero">
-  <div class="eyebrow"><i></i> MARKET STUDY FIRST · OPPORTUNITY SECOND</div>
-  <h1>افهم السوق أولاً.<br><em>ثم اقتنص الفرصة.</em></h1>
-  <p>منصة بحثية تدرس اتجاه كل سوق وسيولته وزخمه عبر عدة أطر زمنية، ثم تبحث عن صفقة متوافقة مع نتيجة الدراسة — بدون توصيات عشوائية.</p>
-  <a class="hero-cta" href="#markets">ابدأ دراسة الأسواق <span>←</span></a>
-  <div class="hero-points"><span>◈ تحليل مستقل لكل سوق</span><span>◈ اتجاه طبيعي بلا عكس</span><span>◈ متابعة بحثية للصفقات</span></div>
- </section>
- <section class="workflow">
-  <div class="workflow-title"><span>منهجية المنصة</span><h2>ثلاث مراحل. قرار مبني على دراسة.</h2></div>
-  <div class="workflow-grid">
-   <article><b>01</b><h3>دراسة شاملة</h3><p>اتساع السوق، المشترون والبائعون، السيولة، الزخم، والاتجاه على عدة فواصل.</p></article>
-   <article><b>02</b><h3>تحديد الانحياز</h3><p>نحدد إن كان السوق صاعداً أو هابطاً أو متوازناً، ونحدد الرموز الأقوى والأضعف.</p></article>
-   <article><b>03</b><h3>اصطياد الفرصة</h3><p>بعد الدراسة فقط، نفحص الفرص المطابقة ونحسب الدخول والوقف والأهداف.</p></article>
-  </div>
- </section>
- <section class="market-section" id="markets">
-  <div class="section-heading"><div><span>MARKET UNIVERSE</span><h2>اختر السوق للدراسة</h2></div><small>كل سوق له دراسة مستقلة</small></div>
-  <div class="market-grid">
-   {% for key, cfg in markets.items() if key != "options" %}
-   <a class="market-tile" href="/market/{{ key }}"><span class="tile-icon">{% if key.startswith("crypto") %}₿{% elif key == "saudi" %}🇸🇦{% elif key == "forex_metals" %}⇄{% elif key == "us_futures" %}⌁{% else %}▥{% endif %}</span><b>{{ cfg.label }}</b><small>{{ cfg.provider }}</small><span class="tile-link">ابدأ الدراسة ↗</span></a>
-   {% endfor %}
-  </div>
- </section>
- <p class="disclaimer">STP منصة معلومات وتحليل بحثي وتعليمي. البيانات قد تكون ناقصة أو متأخرة، ولا توجد ضمانات للنتائج. لا تنفذ المنصة أوامر تداول حقيقية.</p>
+ <section class="hero"><div class="eyebrow"><i></i> AUTONOMOUS MARKET RESEARCH</div><h1>افهم السوق أولاً.<br><em>ودع المحلل يصطاد الفرصة.</em></h1><p>دراسة تلقائية لاتجاه الأسواق واتساعها وسيولتها وزخمها، ثم اختيار أفضل فرصة متوافقة دون نماذج أو فلاتر يدوية.</p><a class="hero-cta" href="#markets">اختر السوق <span>←</span></a><div class="hero-points"><span>◈ دراسة مستقلة</span><span>◈ اختيار تلقائي للفاصل</span><span>◈ فرصة واحدة فقط</span></div></section>
+ <section class="workflow"><div class="workflow-title"><span>منهجية المحلل</span><h2>دراسة ثم قرار ثم فرصة</h2></div><div class="workflow-grid"><article><b>01</b><h3>دراسة السوق</h3><p>اتساع السوق، السيولة، الزخم والاتجاه على عدة أطر زمنية.</p></article><article><b>02</b><h3>فهم الحركة</h3><p>تمييز الارتداد المؤقت عن انعكاس الاتجاه وتأكيد الحركة.</p></article><article><b>03</b><h3>اختيار الفرصة</h3><p>اختيار أفضل فرصة واحدة مع الدخول والأهداف ووقف الخسارة.</p></article></div></section>
+ <section class="market-section" id="markets"><div class="section-heading"><div><span>MARKET UNIVERSE</span><h2>اختر السوق</h2></div><small>يبدأ التحليل تلقائياً عند الدخول</small></div><div class="market-grid">{% for key, cfg in markets.items() if key != "options" %}<a class="market-tile" href="/market/{{ key }}"><span class="tile-icon">{% if key.startswith("crypto") %}₿{% elif key == "saudi" %}🇸🇦{% elif key == "forex_metals" %}⇄{% elif key == "us_futures" %}⌁{% else %}▥{% endif %}</span><b>{{ cfg.label }}</b><small>{{ cfg.provider }}</small><span class="tile-link">حلّل السوق ↗</span></a>{% endfor %}</div></section>
+ <p class="disclaimer">STP منصة بحث وتحليل تجريبي. البيانات قد تكون ناقصة أو متأخرة، ولا توجد ضمانات للنتائج. لا تنفذ المنصة أوامر تداول حقيقية.</p>
 </main>
 {% else %}
 <main class="market-page">
- <div class="page-heading"><div><a href="/">الرئيسية</a><span> / </span><b>{{ page_title }}</b><div class="eyebrow">INDEPENDENT MARKET RESEARCH</div><h1>{{ page_title }}</h1><p>نبدأ بدراسة السوق بالكامل ضمن حدود تغطية مزود البيانات، ثم نبحث عن الفرص المتوافقة مع النتيجة.</p></div><div class="study-status" id="study-status"><i></i><span>بانتظار بدء الدراسة</span></div></div>
-
- <section class="study-panel">
-  <div class="panel-heading"><div><span class="step-tag">01 · MARKET STUDY</span><h2>دراسة السوق</h2><p>تحليل اتجاه السوق واتساعه عبر الأطر الزمنية.</p></div><button id="run-study" class="primary-btn">ابدأ دراسة السوق <span>↗</span></button></div>
-  <div id="study-results" class="study-placeholder"><div class="placeholder-icon">⌁</div><b>لم تبدأ الدراسة بعد</b><span>اضغط «ابدأ دراسة السوق» لتحليل الاتجاه والسيولة والزخم أولاً.</span></div>
- </section>
-
- <section class="opportunity-panel" id="opportunity-panel" aria-disabled="true">
-  <div class="panel-heading"><div><span class="step-tag">02 · OPPORTUNITY HUNT</span><h2>البحث عن فرصة حسب الدراسة</h2><p>لن يبدأ البحث قبل اكتمال دراسة السوق.</p></div><span class="locked" id="opportunity-lock">مقفل حتى اكتمال الدراسة</span></div>
-  <div class="timeframe-row"><span>الفاصل التنفيذي</span><div class="timeframe-buttons" id="timeframe-buttons">{% for tf, label in [("15m","15 دقيقة"),("1h","ساعة"),("4h","4 ساعات"),("1d","يومي"),("1w","أسبوعي"),("1M","شهري")] %}<button type="button" data-timeframe="{{ tf }}" class="{% if tf == '4h' %}selected{% endif %}">{{ label }}</button>{% endfor %}</div></div>
-  <button id="run-scan" class="hunt-btn" disabled>ابحث عن صفقة متوافقة مع الدراسة <span>↗</span></button>
-  <div id="opportunity-results" class="opportunity-results"><div class="study-placeholder compact">ستظهر الفرص هنا بعد الدراسة.</div></div>
- </section>
- <p class="disclaimer">الدراسة مبنية على البيانات التي يوفرها مزود السوق، وقد لا تشمل كل الأدوات المدرجة. التوصيات بحثية وتجريبية وليست ضماناً للربح أو دعوة لتنفيذ تداول آلي.</p>
+ <div class="page-heading"><div><a href="/">الرئيسية</a><span> / </span><b>{{ page_title }}</b><div class="eyebrow">AUTONOMOUS MARKET RESEARCH</div><h1>{{ page_title }}</h1><p>يبدأ المحلل تلقائياً بدراسة السوق، ثم يختار الفاصل والفرصة دون أي إعداد يدوي.</p></div><div class="study-status" id="study-status"><i></i><span>يستعد المحلل لبدء الدراسة</span></div></div>
+ <section class="study-panel"><div class="panel-heading"><div><span class="step-tag">01 · MARKET UNDERSTANDING</span><h2>قراءة السوق</h2><p>اتجاه السوق واتساعه وتوافق الأطر الزمنية.</p></div><span class="locked">تحليل تلقائي</span></div><div id="study-results" class="study-placeholder"><div class="placeholder-icon">⌁</div><b>جارٍ بدء الدراسة تلقائياً</b><span>لا تحتاج إلى اختيار أي إعداد.</span></div></section>
+ <section class="opportunity-panel" id="opportunity-panel"><div class="panel-heading"><div><span class="step-tag">02 · INTELLIGENT OPPORTUNITY</span><h2>أفضل فرصة متاحة</h2><p>اختيار تلقائي للفاصل والرمز وفق نتيجة الدراسة.</p></div><span class="locked">فرصة واحدة كحد أقصى</span></div><div id="opportunity-results" class="opportunity-results"><div class="study-placeholder compact">بانتظار اكتمال دراسة السوق.</div></div></section>
+ <p class="disclaimer">التحليل بحثي وتجريبي، ولا يضمن الربح أو يمثل دعوة لتنفيذ تداول آلي. لا تنفذ المنصة أوامر تداول حقيقية.</p>
 </main>
 {% endif %}
 <footer><b>SMART MARKET AI</b><span>GLOBAL MARKET RESEARCH TERMINAL · PAPER RESEARCH ONLY</span></footer>
-<script src="/static/research.js?v=stp-study-first-20270101" defer></script>
+<script src="/static/research.js?v=stp-auto-analysis-20270101" defer></script>
 </body></html>

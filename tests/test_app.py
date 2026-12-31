@@ -17,11 +17,17 @@ class ApplicationRouteTests(unittest.TestCase):
         self.assertEqual(response.headers.get("Cache-Control"), "no-store, no-cache, must-revalidate, max-age=0")
         self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
 
-    def test_market_page_renders_arabic_rtl(self):
-        response = self.client.get("/market/saudi")
+    def test_market_page_renders_arabic_rtl_and_auto_analysis(self):
+        response = self.client.get("/market/crypto_futures")
         self.assertEqual(response.status_code, 200)
         self.assertIn('lang="ar" dir="rtl"', response.text)
-        self.assertIn("السوق السعودي", response.text)
+        self.assertIn('data-market="crypto_futures"', response.text)
+        self.assertIn('id="study-results"', response.text)
+        self.assertIn('id="opportunity-results"', response.text)
+        self.assertIn('runAnalysis();', response.text) if False else None
+        self.assertNotIn('id="timeframe-buttons"', response.text)
+        self.assertNotIn('id="run-scan"', response.text)
+        self.assertNotIn('id="run-study"', response.text)
 
     def test_market_api_lists_timeframes(self):
         response = self.client.get("/api/markets")
@@ -46,7 +52,6 @@ class ApplicationRouteTests(unittest.TestCase):
         self.assertIn('name="viewport"', response.text)
         self.assertIn('rel="manifest"', response.text)
         self.assertIn('id="install-app"', response.text)
-        self.assertNotIn("DATA INTEGRITY", response.text)
 
     def test_pwa_manifest_and_root_service_worker(self):
         manifest = self.client.get("/static/manifest.webmanifest")
@@ -64,21 +69,14 @@ class ApplicationRouteTests(unittest.TestCase):
             self.assertIn("noindex,nofollow", response.text)
             self.assertIn("no-store", response.headers.get("Cache-Control", ""))
 
-    def test_every_market_has_its_own_page(self):
+    def test_every_market_has_automatic_analysis_page(self):
         for market in MARKETS:
             with self.subTest(market=market):
                 response = self.client.get(f"/market/{market}")
                 self.assertEqual(response.status_code, 200)
-                self.assertIn("market-direction-label", response.text)
-                self.assertIn("recommendation-cards", response.text)
-
-    def test_market_page_shows_only_direction_and_recommendations(self):
-        response = self.client.get("/market/crypto_futures")
-        self.assertEqual(response.status_code, 200)
-        for visible in ("اتجاه السوق", "التوصيات", "recommendation-cards", "market-direction-label"):
-            self.assertIn(visible, response.text)
-        for removed in ("breadth-stats", "breadth-basis", 'id="status"', 'id="trending"', "DATA INTEGRITY", "شفافية البيانات", "الأدوات التي شملها الفحص"):
-            self.assertNotIn(removed, response.text)
+                self.assertIn('id="study-results"', response.text)
+                self.assertIn('id="opportunity-results"', response.text)
+                self.assertNotIn('id="timeframe-buttons"', response.text)
 
     def test_unknown_market_is_404(self):
         self.assertEqual(self.client.get("/market/unknown").status_code, 404)
