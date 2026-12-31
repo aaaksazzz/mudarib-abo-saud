@@ -44,7 +44,7 @@ async function runScan(){
  if(!studyComplete||!["BUY","SELL"].includes(studyBias))return;
  const btn=$("#run-scan");btn.disabled=true;btn.textContent="جارٍ البحث وفق الدراسة…";
  $("#opportunity-results").innerHTML='<div class="study-placeholder compact"><b>نبحث عن فرصة متوافقة</b><span>يتم فحص الرموز وفق انحياز السوق الذي حددته الدراسة.</span></div>';
- try{const url="/api/scan/"+encodeURIComponent(market)+"?timeframe="+encodeURIComponent(selectedTimeframe)+"&interval_hours=12&limit=40&study_bias="+encodeURIComponent(studyBias);const r=await fetch(url,{cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.message||d.error||"تعذر البحث");renderSignals(d);}
+ try{const url="/api/scan/"+encodeURIComponent(market)+"?timeframe="+encodeURIComponent(selectedTimeframe)+"&interval_hours=12&limit=40;const r=await fetch(url,{cache:"no-store"});const d=await r.json();if(!r.ok)throw Error(d.message||d.error||"تعذر البحث");renderSignals(d);}
  catch(e){$("#opportunity-results").innerHTML='<div class="empty-result">'+esc(e.message)+'</div>';}
  finally{btn.disabled=false;btn.innerHTML='أعد البحث وفق الدراسة <span>↗</span>';}
 }
