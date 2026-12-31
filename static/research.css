@@ -13,3 +13,18 @@
  .top-nav a{display:block;width:100%;font-size:13px;padding:12px 14px;border-radius:8px}
  body.light .top-nav{background:#f8fbfd}
 }
+
+/* Full daily movers ranking */
+.movers-panel{background:linear-gradient(145deg,#101d2d,#0d1725);border:1px solid var(--line);border-radius:16px;padding:24px;margin-bottom:17px}
+.daily-movers-wrap{margin-top:20px}
+.daily-movers-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.daily-movers-list{border:1px solid var(--line);background:var(--panel2);border-radius:12px;padding:14px;max-height:680px;overflow:auto}
+.daily-mover{display:grid;grid-template-columns:minmax(70px,1fr) 78px 85px 100px;align-items:center;gap:8px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:11px}
+.daily-mover:last-child{border-bottom:0}
+.daily-mover>b{direction:ltr;text-align:left;overflow-wrap:anywhere}
+.daily-mover>span,.daily-mover>small{direction:ltr;text-align:right;font-variant-numeric:tabular-nums}
+.daily-mover>small{font-size:10px;color:var(--muted)}
+.daily-movers-list .subhead{position:sticky;top:-14px;background:var(--panel2);padding:4px 0 10px;z-index:1}
+.daily-movers-wrap>.disclaimer{margin-top:12px}
+body.light .movers-panel,body.light .daily-movers-list{background:#fff}
+@media(max-width:650px){.movers-panel{padding:16px}.daily-movers-grid{grid-template-columns:1fr}.daily-movers-list{max-height:520px}.daily-mover{grid-template-columns:minmax(60px,1fr) 68px 65px 82px;gap:5px;font-size:10px}.daily-mover>small{font-size:9px}}
