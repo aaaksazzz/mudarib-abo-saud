@@ -10,7 +10,7 @@ from .market_data import ticker_snapshot
 from .research import study_market
 
 BUILD_ID = "stp-2027-01-01-study-first-v1"
-app=FastAPI(title="STP Global Market Terminal",version="1.4.1",description="Multi-market research and paper trading terminal")
+app=FastAPI(title="STP Global Market Terminal",version="2.0.0",description="Multi-market research and paper trading terminal")
 
 @app.middleware("http")
 async def prevent_stale_cache(request: Request, call_next):
@@ -80,7 +80,7 @@ async def service_worker():
 
 @app.get("/health")
 async def health():
- return {"status":"ok","service":"STP","version":"1.4.1","build_id":BUILD_ID,"trade_source":"public_market_data"}
+ return {"status":"ok","service":"STP","version":"2.0.0","build_id":BUILD_ID,"trade_source":"public_market_data"}
 
 @app.get("/api/markets")
 async def markets(): return {"markets":MARKETS,"timeframes":list(TIMEFRAMES),"futures_groups":US_FUTURES_GROUPS}
