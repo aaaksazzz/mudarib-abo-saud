@@ -9,7 +9,7 @@ from .scanner import scan_market, market_bias
 from .market_data import ticker_snapshot
 from .research import study_market
 
-BUILD_ID = "stp-2027-01-01-ai-context-v2"
+BUILD_ID = "stp-2027-01-01-autonomous-analysis-v3"
 app=FastAPI(title="SMART MARKET AI — Study-First Global Research Terminal",version="2.0.0",description="Study each market first, then find one aligned paper-trading opportunity")
 
 @app.middleware("http")
@@ -128,10 +128,10 @@ async def market_study(market: str):
    "message":"تعذر إكمال دراسة السوق بسبب عدم توفر بيانات كافية","error":"Market data temporarily unavailable"})
 
 @app.get("/api/scan/{market}")
-async def scan(market: str, interval_hours: int = 24, timeframe: str = "1h", limit: int = 40):
+async def scan(market: str, interval_hours: int = 24, timeframe: str = "auto", limit: int = 40):
  if market not in MARKETS: raise HTTPException(404,"Unknown market")
  if interval_hours not in (12,24): raise HTTPException(400,"interval_hours must be 12 or 24")
- if timeframe not in TIMEFRAMES: raise HTTPException(400,"Unsupported timeframe")
+ if timeframe != "auto" and timeframe not in TIMEFRAMES: raise HTTPException(400,"Unsupported timeframe")
  try:
   study = await study_market(market)
   result = await scan_market(market, interval_hours, timeframe, limit, study["market_direction"])
