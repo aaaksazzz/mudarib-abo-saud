@@ -24,24 +24,30 @@ def _pct(value):
     return round(value, 1) if value is not None and math.isfinite(value) else None
 
 
-def _bias_from_breadth(up_pct, down_pct, total):
+def _bias_from_breadth(up_pct, down_pct, total, average_change=None):
+    """Choose the larger side; average return breaks an exact breadth tie."""
     if total < 5:
         return "UNAVAILABLE"
-    if down_pct >= 55 and down_pct - up_pct >= 8:
+    if down_pct > up_pct:
         return "SELL"
-    if up_pct >= 55 and up_pct - down_pct >= 8:
+    if up_pct > down_pct:
         return "BUY"
-    return "NEUTRAL"
+    if average_change is not None and math.isfinite(average_change):
+        if average_change < 0:
+            return "SELL"
+        if average_change > 0:
+            return "BUY"
+    return "TIE"
 
 
 def _timeframe_bias(up, down, total):
     if total < 4:
         return "UNAVAILABLE"
-    if down / total >= .55 and down > up:
+    if down > up:
         return "SELL"
-    if up / total >= .55 and up > down:
+    if up > down:
         return "BUY"
-    return "NEUTRAL"
+    return "TIE"
 
 
 async def _technical_direction(market, symbol, timeframe, semaphore):
@@ -108,7 +114,7 @@ async def _study_market_uncached(market):
     down_pct = _pct(bearish / total * 100) if total else 0
     neutral_pct = _pct(neutral / total * 100) if total else 0
     average_change = _pct(sum(change for _, change in valid) / total) if total else None
-    breadth_bias = _bias_from_breadth(up_pct, down_pct, total)
+    breadth_bias = _bias_from_breadth(up_pct, down_pct, total, average_change)
 
     related_market = None
     if market in ("crypto_futures", "crypto_spot"):
@@ -159,19 +165,18 @@ async def _study_market_uncached(market):
               and x["direction"] in ("BUY", "SELL")]
     higher_buy = sum(x["direction"] == "BUY" for x in higher)
     higher_sell = sum(x["direction"] == "SELL" for x in higher)
-    technical_bias = ("SELL" if higher_sell >= 2 and higher_sell > higher_buy else
-                      "BUY" if higher_buy >= 2 and higher_buy > higher_sell else "NEUTRAL")
+    technical_bias = ("SELL" if higher_sell > higher_buy else
+                      "BUY" if higher_buy > higher_sell else
+                      "TIE" if higher else "UNAVAILABLE")
 
-    if breadth_bias in ("BUY", "SELL") and technical_bias == breadth_bias:
-        bias, conviction = breadth_bias, "HIGH"
-    elif breadth_bias in ("BUY", "SELL") and technical_bias == "NEUTRAL":
-        bias, conviction = breadth_bias, "MODERATE"
-    elif technical_bias in ("BUY", "SELL") and breadth_bias == "NEUTRAL":
-        bias, conviction = technical_bias, "MODERATE"
-    elif breadth_bias == "UNAVAILABLE" and technical_bias in ("BUY", "SELL"):
+    # Full-universe breadth majority decides; technical timeframes confirm or break ties.
+    if breadth_bias in ("BUY", "SELL"):
+        bias = breadth_bias
+        conviction = "HIGH" if technical_bias == bias else "MODERATE"
+    elif technical_bias in ("BUY", "SELL"):
         bias, conviction = technical_bias, "LOW"
     else:
-        bias, conviction = "NEUTRAL", "LOW"
+        bias, conviction = "UNAVAILABLE", "LOW"
 
     benchmark_assets = []
     if market in ("crypto_futures", "crypto_spot"):
@@ -199,7 +204,7 @@ async def _study_market_uncached(market):
     elif bias == "BUY":
         phase, phase_text = "BULLISH", "السوق يميل للصعود؛ نبحث عن فرص شراء بعد تأكيد فني، لا أثناء تصحيح غير مكتمل."
     else:
-        phase, phase_text = "MIXED_OR_NEUTRAL", "الاتجاه غير محسوم؛ لا نُجبر النظام على إصدار صفقة."
+        phase, phase_text = "DIRECTION_UNAVAILABLE", "تعذرت المفاضلة بسبب نقص بيانات الاتجاه؛ لا يتم اختلاق اتجاه أو صفقة."
 
     return {
         "market": market, "provider": provider,
