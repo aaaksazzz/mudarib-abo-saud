@@ -128,12 +128,16 @@ async def market_study(market: str):
    "message":"تعذر إكمال دراسة السوق بسبب عدم توفر بيانات كافية","error":"Market data temporarily unavailable"})
 
 @app.get("/api/scan/{market}")
-async def scan(market: str, interval_hours: int = 24, timeframe: str = "1h", limit: int = 40, study_bias: str | None = None):
+async def scan(market: str, interval_hours: int = 24, timeframe: str = "1h", limit: int = 40):
  if market not in MARKETS: raise HTTPException(404,"Unknown market")
  if interval_hours not in (12,24): raise HTTPException(400,"interval_hours must be 12 or 24")
  if timeframe not in TIMEFRAMES: raise HTTPException(400,"Unsupported timeframe")
  try:
-  return await scan_market(market, interval_hours, timeframe, limit, study_bias)
+  study = await study_market(market)
+  result = await scan_market(market, interval_hours, timeframe, limit, study["market_direction"])
+  result["study_summary"] = study.get("market_summary")
+  result["study_conviction"] = study.get("conviction")
+  return result
  except ValueError as exc:
   raise HTTPException(400,str(exc))
  except Exception:
