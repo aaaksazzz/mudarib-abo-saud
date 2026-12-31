@@ -106,6 +106,27 @@ async def study_market(market):
     average_change = _pct(sum(change for _, change in valid) / total) if total else None
     breadth_bias = _bias_from_breadth(up_pct, down_pct, total)
 
+    related_market = None
+    if market in ("crypto_futures", "crypto_spot"):
+        companion = "crypto_spot" if market == "crypto_futures" else "crypto_futures"
+        companion_rows, companion_provider, companion_status = await ticker_snapshot(companion)
+        companion_rows = eligible_market_rows(companion, companion_rows)
+        companion_total = len(companion_rows)
+        companion_up = sum(float(x.get("change_pct") or 0) > 0 for x in companion_rows)
+        companion_down = sum(float(x.get("change_pct") or 0) < 0 for x in companion_rows)
+        companion_flat = companion_total - companion_up - companion_down
+        related_market = {
+            "market": companion, "provider": companion_provider, "data_status": companion_status,
+            "universe_size": companion_total,
+            "bullish_pct": _pct(companion_up / companion_total * 100) if companion_total else None,
+            "bearish_pct": _pct(companion_down / companion_total * 100) if companion_total else None,
+            "neutral_pct": _pct(companion_flat / companion_total * 100) if companion_total else None,
+            "direction": _bias_from_breadth(
+                _pct(companion_up / companion_total * 100) if companion_total else 0,
+                _pct(companion_down / companion_total * 100) if companion_total else 0,
+                companion_total),
+        }
+
     leaders = sorted(valid, key=lambda item: item[1], reverse=True)[:5]
     laggards = sorted(valid, key=lambda item: item[1])[:5]
     liquid = sorted((row for row, _ in valid),
@@ -181,7 +202,7 @@ async def study_market(market):
         "data_status": provider_status if total else "unavailable",
         "market_direction": bias, "breadth_direction": breadth_bias,
         "technical_direction": technical_bias, "conviction": conviction,
-        "market_phase": phase, "market_summary": phase_text,
+        "market_phase": phase, "market_summary": phase_text, "related_market": related_market,
         "universe_size": total,
         "breadth": {"bullish": bullish, "bearish": bearish, "neutral": neutral,
                     "bullish_pct": up_pct, "bearish_pct": down_pct,
