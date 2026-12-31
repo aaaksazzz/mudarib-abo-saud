@@ -17,6 +17,16 @@ function renderStudy(d){
  $("#study-results").insertAdjacentHTML("beforeend",summary+cross+(benchmarks?'<div class="benchmark-card"><div class="subhead">العملات القيادية — BTC / ETH / XRP</div><div class="benchmark-grid">'+benchmarks+'</div></div>':""));
  studyBias=bias;studyConviction=d.conviction||"LOW";studyComplete=d.data_status!=="unavailable"&&bias!=="UNAVAILABLE";
 }
+function renderMovers(d){
+ const target=$("#daily-movers-results"),count=$("#movers-count");
+ if(!target)return;
+ const currency=d.turnover_currency||"USD",compact=v=>new Intl.NumberFormat("en-US",{notation:"compact",maximumFractionDigits:2}).format(Number(v)||0);
+ const row=x=>'<div class="daily-mover"><b>'+esc(x.symbol)+'</b><span class="'+(x.change_pct>0?"positive":"negative")+'">'+(x.change_pct>0?"+":"")+fmt(x.change_pct)+'%</span><small>'+fmt(x.price)+'</small><small>'+compact(x.quote_volume)+' '+esc(currency)+'</small></div>';
+ const list=(items,cls,title)=>'<div class="daily-movers-list"><div class="subhead '+cls+'">'+title+' · '+items.length+'</div>'+(items.length?items.map(row).join(""):'<div class="mover-line">لا توجد أدوات مطابقة حالياً</div>')+'</div>';
+ target.className="daily-movers-wrap";
+ target.innerHTML='<div class="daily-movers-grid">'+list(d.gainers||[],"positive","الأكثر صعوداً")+list(d.losers||[],"negative","الأكثر هبوطاً")+list(d.unchanged||[],"","بدون تغير") +'</div><p class="disclaimer">الحد الأدنى للتداول اليومي: 1,000,000 '+esc(currency)+' · المصدر: '+esc(d.provider||"—")+' · الترتيب حسب نسبة التغير اليومية. '+((d.universe_coverage==="exchange_discovered")?"تغطية الرموز: الرموز النشطة المكتشفة من المنصة.":"تنبيه: الأسهم المعروضة من قائمة الرموز المتاحة حالياً، وليست جميع الشركات المدرجة في البورصة.")+'</p>';
+ if(count)count.textContent=(d.total||0)+' أداة مؤهلة';
+}
 function renderSignals(d){
  const signals=(d.signals||[]).filter(x=>x.result&&x.result.direction===studyBias);
  if(!signals.length){$("#opportunity-results").innerHTML='<div class="empty-result">اكتمل التحليل الآلي ولم تظهر فرصة تستحق الدخول بعد استبعاد الإشارات الضعيفة أو المخالفة لاتجاه السوق. لن نخترع صفقة.</div>';return;}
@@ -37,6 +47,7 @@ async function runAnalysis(){
  result.innerHTML='<div class="study-placeholder compact"><b>البحث الآلي ينتظر نتيجة الدراسة</b><span>سيختار المحرك الفاصل والرمز تلقائياً بعد تحديد اتجاه السوق.</span></div>';
  try{
   const d=await requestJSON("/api/study/"+encodeURIComponent(market));renderStudy(d);
+  try{const movers=await requestJSON("/api/movers/"+encodeURIComponent(market));renderMovers(movers);}catch(moverError){const box=$("#daily-movers-results");if(box)box.innerHTML="<div class=\\"empty-result\\">تعذر تحميل ترتيب الحركة اليومية: "+esc(moverError.message)+"</div>";}
   if(!studyComplete||!["BUY","SELL"].includes(studyBias)){
    status("اكتملت الدراسة · لا يوجد اتجاه حاسم",true);
    result.innerHTML='<div class="empty-result">السوق متوازن أو بياناته غير كافية. لا توجد صفقة؛ ننتظر وضوح الاتجاه بدلاً من فرض دخول.</div>';return;
