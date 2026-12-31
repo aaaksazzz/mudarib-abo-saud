@@ -7,8 +7,9 @@ from fastapi.templating import Jinja2Templates
 from .universe import MARKETS, TIMEFRAMES, US_FUTURES_GROUPS, eligible_market_rows
 from .scanner import scan_market, market_bias
 from .market_data import ticker_snapshot
+from .research import study_market
 
-BUILD_ID = "stp-2026-12-27-audit-hardening-v3"
+BUILD_ID = "stp-2027-01-01-study-first-v1"
 app=FastAPI(title="STP Global Market Terminal",version="1.4.1",description="Multi-market research and paper trading terminal")
 
 @app.middleware("http")
@@ -113,6 +114,18 @@ async def market_direction(market: str):
   logging.exception("Market breadth provider failed for %s", market)
   return JSONResponse(status_code=503,content={"market":market,"data_status":"unavailable","direction":"UNAVAILABLE",
    "total":0,"bullish":0,"bearish":0,"neutral":0,"error":"Market data temporarily unavailable"})
+
+@app.get("/api/study/{market}")
+async def market_study(market: str):
+ if market not in MARKETS: raise HTTPException(404,"Unknown market")
+ try:
+  return await study_market(market)
+ except ValueError as exc:
+  raise HTTPException(400,str(exc))
+ except Exception:
+  logging.exception("Market study failed for %s", market)
+  return JSONResponse(status_code=503,content={"market":market,"data_status":"unavailable",
+   "message":"تعذر إكمال دراسة السوق بسبب عدم توفر بيانات كافية","error":"Market data temporarily unavailable"})
 
 @app.get("/api/scan/{market}")
 async def scan(market: str, interval_hours: int = 24, timeframe: str = "1h", limit: int = 40):
