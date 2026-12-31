@@ -36,10 +36,11 @@ class ScannerUtilityTests(unittest.TestCase):
         self.assertEqual([x["symbol"] for x in eligible_market_rows("us_stocks", equity)], ["AAPL"])
         self.assertEqual([x["symbol"] for x in eligible_market_rows("saudi", equity)], ["AAPL"])
 
-    def test_market_bias_requires_decisive_breadth(self):
+    def test_market_bias_follows_majority_without_fixed_margin(self):
         self.assertEqual(market_bias([{"change_pct": 1}] * 9 + [{"change_pct": -1}]), "BUY")
         self.assertEqual(market_bias([{"change_pct": -1}] * 9 + [{"change_pct": 1}]), "SELL")
-        self.assertEqual(market_bias([{"change_pct": 1}] * 5 + [{"change_pct": -1}] * 5), "NEUTRAL")
+        self.assertEqual(market_bias([{"change_pct": 1}] * 6 + [{"change_pct": -1}] * 4), "BUY")
+        self.assertEqual(market_bias([{"change_pct": 1}] * 5 + [{"change_pct": -1}] * 5), "TIE")
         self.assertEqual(market_bias([{"change_pct": None}]), "UNAVAILABLE")
         self.assertEqual(market_bias([{"change_pct": 1}] * 4), "UNAVAILABLE")
 
