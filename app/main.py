@@ -128,7 +128,7 @@ async def market_study(market: str):
    "message":"تعذر إكمال دراسة السوق بسبب عدم توفر بيانات كافية","error":"Market data temporarily unavailable"})
 
 @app.get("/api/scan/{market}")
-async def scan(market: str, interval_hours: int = 24, timeframe: str = "auto", limit: int = 40):
+async def scan(market: str, interval_hours: int = 24, timeframe: str = "auto", limit: int = 100):
  if market not in MARKETS: raise HTTPException(404,"Unknown market")
  if interval_hours not in (12,24): raise HTTPException(400,"interval_hours must be 12 or 24")
  if timeframe != "auto" and timeframe not in TIMEFRAMES: raise HTTPException(400,"Unsupported timeframe")
@@ -147,7 +147,7 @@ async def scan(market: str, interval_hours: int = 24, timeframe: str = "auto", l
    attempts=[]
    result=None
    for candidate_tf in ranked:
-    attempt=await scan_market(market,interval_hours,candidate_tf,limit,bias)
+    attempt=await scan_market(market,interval_hours,candidate_tf,max(limit,100),bias)
     attempts.append({"timeframe":candidate_tf,"scanned":attempt.get("scanned",0),
      "count":attempt.get("count",0),"data_status":attempt.get("data_status")})
     if attempt.get("signals"):
@@ -161,6 +161,9 @@ async def scan(market: str, interval_hours: int = 24, timeframe: str = "auto", l
    result=await scan_market(market,interval_hours,timeframe,limit,bias)
   result["study_summary"]=study.get("market_summary")
   result["study_conviction"]=study.get("conviction")
+  result["study_direction"]=bias
+  result["study_universe_size"]=study.get("universe_size")
+  result["study_timeframe_majority"]=study.get("timeframe_majority")
   return result
  except ValueError as exc:
   raise HTTPException(400,str(exc))
