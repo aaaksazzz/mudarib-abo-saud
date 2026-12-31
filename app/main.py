@@ -115,6 +115,36 @@ async def market_direction(market: str):
   return JSONResponse(status_code=503,content={"market":market,"data_status":"unavailable","direction":"UNAVAILABLE",
    "total":0,"bullish":0,"bearish":0,"neutral":0,"error":"Market data temporarily unavailable"})
 
+@app.get("/api/movers/{market}")
+async def daily_movers(market: str):
+ if market not in MARKETS: raise HTTPException(404,"Unknown market")
+ try:
+  rows, provider, data_status = await ticker_snapshot(market)
+  rows = eligible_market_rows(market, rows)
+  valid = []
+  for row in rows:
+   try:
+    change = float(row.get("change_pct"))
+    turnover = float(row.get("quote_volume") or 0)
+    price = float(row.get("price") or 0)
+   except (TypeError, ValueError):
+    continue
+   if math.isfinite(change) and math.isfinite(turnover) and turnover >= 1_000_000 and price > 0:
+    valid.append({"symbol":row.get("symbol"),"price":price,"change_pct":round(change,4),
+     "quote_volume":round(turnover,2)})
+  gainers = sorted((x for x in valid if x["change_pct"] > 0),key=lambda x:x["change_pct"],reverse=True)
+  losers = sorted((x for x in valid if x["change_pct"] < 0),key=lambda x:x["change_pct"])
+  flat = sorted((x for x in valid if x["change_pct"] == 0),key=lambda x:x["quote_volume"],reverse=True)
+  currency = "SAR" if market == "saudi" else "USD" if market == "us_stocks" else "USDT" if market.startswith("crypto") else "USD"
+  return {"market":market,"provider":provider,"data_status":data_status if valid else "unavailable",
+   "minimum_daily_turnover":1_000_000,"turnover_currency":currency,
+   "total":len(valid),"gainers":gainers,"losers":losers,"unchanged":flat,
+   "sort":"change_pct_desc_and_asc","updated_at":__import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()}
+ except Exception:
+  logging.exception("Daily movers failed for %s",market)
+  return JSONResponse(status_code=503,content={"market":market,"data_status":"unavailable",
+   "total":0,"gainers":[],"losers":[],"unchanged":[],"message":"تعذر تحميل قائمة الحركة اليومية"})
+ 
 @app.get("/api/study/{market}")
 async def market_study(market: str):
  if market not in MARKETS: raise HTTPException(404,"Unknown market")
