@@ -139,7 +139,7 @@ async def daily_movers(market: str):
   return {"market":market,"provider":provider,"data_status":data_status if valid else "unavailable",
    "minimum_daily_turnover":1_000_000,"turnover_currency":currency,
    "total":len(valid),"gainers":gainers,"losers":losers,"unchanged":flat,
-   "sort":"change_pct_desc_and_asc","updated_at":__import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()}
+   "sort":"change_pct_desc_and_asc","universe_coverage":MARKETS[market].get("coverage","unknown"),"updated_at":__import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()}
  except Exception:
   logging.exception("Daily movers failed for %s",market)
   return JSONResponse(status_code=503,content={"market":market,"data_status":"unavailable",
