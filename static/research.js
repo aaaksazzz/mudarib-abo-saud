@@ -24,7 +24,7 @@ function renderMovers(d){
  const row=x=>'<div class="daily-mover"><b>'+esc(x.symbol)+'</b><span class="'+(x.change_pct>0?"positive":"negative")+'">'+(x.change_pct>0?"+":"")+fmt(x.change_pct)+'%</span><small>'+fmt(x.price)+'</small><small>'+compact(x.quote_volume)+' '+esc(currency)+'</small></div>';
  const list=(items,cls,title)=>'<div class="daily-movers-list"><div class="subhead '+cls+'">'+title+' · '+items.length+'</div>'+(items.length?items.map(row).join(""):'<div class="mover-line">لا توجد أدوات مطابقة حالياً</div>')+'</div>';
  target.className="daily-movers-wrap";
- target.innerHTML='<div class="daily-movers-grid">'+list(d.gainers||[],"positive","الأكثر صعوداً")+list(d.losers||[],"negative","الأكثر هبوطاً")+'</div><p class="disclaimer">الحد الأدنى للتداول اليومي: 1,000,000 '+esc(currency)+' · المصدر: '+esc(d.provider||"—")+' · يتم الترتيب حسب نسبة التغير اليومية، وليس حجم التداول.</p>';
+ target.innerHTML='<div class="daily-movers-grid">'+list(d.gainers||[],"positive","الأكثر صعوداً")+list(d.losers||[],"negative","الأكثر هبوطاً")+list(d.unchanged||[],"","بدون تغير") +'</div><p class="disclaimer">الحد الأدنى للتداول اليومي: 1,000,000 '+esc(currency)+' · المصدر: '+esc(d.provider||"—")+' · الترتيب حسب نسبة التغير اليومية. '+((d.universe_coverage==="exchange_discovered")?"تغطية الرموز: الرموز النشطة المكتشفة من المنصة.":"تنبيه: الأسهم المعروضة من قائمة الرموز المتاحة حالياً، وليست جميع الشركات المدرجة في البورصة.")+'</p>';
  if(count)count.textContent=(d.total||0)+' أداة مؤهلة';
 }
 function renderSignals(d){
