@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#080f1b"><link rel="manifest" href="/static/manifest.webmanifest"><meta name="description" content="محلل أسواق مستقل يدرس الاتجاه والسيولة والزخم ثم يبحث تلقائياً عن أفضل فرصة متوافقة.">
-<link rel="stylesheet" href="/static/research.css?v=stp-nav-20270101">
+<link rel="stylesheet" href="/static/research.css?v=stp-daily-movers-20270101">
 <title>{{ page_title }} | SMART MARKET AI</title>
 </head>
 <body data-market="{{ active_market or '' }}">
@@ -36,5 +36,5 @@
 <script>
 (()=>{const b=document.getElementById("menu-toggle"),n=document.getElementById("main-navigation");if(!b||!n)return;const close=()=>{n.classList.remove("open");b.setAttribute("aria-expanded","false");b.setAttribute("aria-label","فتح القائمة");};b.addEventListener("click",()=>{const open=n.classList.toggle("open");b.setAttribute("aria-expanded",String(open));b.setAttribute("aria-label",open?"إغلاق القائمة":"فتح القائمة");});n.addEventListener("click",e=>{if(e.target.closest("a"))close();});document.addEventListener("keydown",e=>{if(e.key==="Escape")close();});document.addEventListener("click",e=>{if(!n.contains(e.target)&&!b.contains(e.target))close();});})();
 </script>
-<script src="/static/research.js?v=stp-auto-analysis-20270101" defer></script>
+<script src="/static/research.js?v=stp-daily-movers-20270101" defer></script>
 </body></html>
