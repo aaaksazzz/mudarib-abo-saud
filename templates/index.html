@@ -1,69 +1,66 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="dark light"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="STP Terminal"><link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" href="/static/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/static/icon.svg"><meta name="description" content="منصة STP لمتابعة الأسواق العالمية وتحليل الأسهم والعقود الآجلة والعملات الرقمية والفوركس بإشارات بحثية وإدارة مخاطر."><meta name="robots" content="index,follow"><link rel="canonical" href="{{ canonical_url }}"><meta property="og:url" content="{{ canonical_url }}"><meta name="twitter:card" content="summary_large_image"><meta property="og:title" content="STP | Global Market Terminal"><meta property="og:description" content="محطة الأسواق العالمية والتحليل البحثي"><meta name="theme-color" content="#090f1b"><title>{{ page_title }} | STP</title><link rel="stylesheet" href="/static/app.css?v=stp-clean-market-ui-20261227"></head>
-<body data-market="{{ active_market or '' }}"><a class="skip-link" href="#main-content">تجاوز إلى المحتوى</a><header class="site-header"><div class="header-top"><a class="brand" href="/">STP<span>GLOBAL TERMINAL</span></a><div class="header-actions"><button id="theme" aria-label="تغيير المظهر" title="تغيير المظهر">☼</button><button id="install-app" class="install-app" type="button" hidden>تثبيت STP</button><button id="menu-toggle" class="menu-toggle" aria-expanded="false" aria-controls="market-menu">☰ <span>القائمة</span></button></div></div>
-<div id="market-menu" class="market-menu" hidden>
- <div class="menu-section-title" data-i18n="markets">الأسواق</div>
- <div class="menu-group"><button class="menu-group-toggle" aria-expanded="false" data-i18n="crypto">العملات الرقمية <span>‹</span></button><div class="menu-submenu" hidden><a href="/market/crypto_spot" data-i18n="spot">الكريبتو الفوري</a><a href="/market/crypto_futures" data-i18n="cryptoFutures">عقود الكريبتو</a></div></div>
- <div class="menu-group"><button class="menu-group-toggle" aria-expanded="false" data-i18n="usMarkets">الأسهم والعقود الأمريكية <span>‹</span></button><div class="menu-submenu" hidden><a href="/market/us_stocks" data-i18n="usStocks">الأسهم الأمريكية</a><a href="/market/us_futures" data-i18n="usFutures">العقود الأمريكية الآجلة</a></div></div>
- <div class="menu-group"><a class="menu-direct" href="/market/saudi" data-i18n="saudi">السوق السعودي</a></div><div class="menu-group"><a class="menu-direct" href="/market/forex_metals" data-i18n="forex">الفوركس والذهب والفضة</a></div><div class="menu-group"><a class="menu-direct" href="/market/options" data-i18n="options">الأوبشن</a></div>
- <div class="menu-section-title" data-i18n="content">المحتوى</div><div class="menu-group"><a class="menu-direct" href="/blog" data-i18n="blog">المدونة والتحليلات</a></div><div class="menu-group"><a class="menu-direct" href="/news" data-i18n="news">أخبار الأسواق</a></div>
- <div class="menu-section-title" data-i18n="account">الحساب والإدارة</div><div class="menu-group"><a class="menu-direct" href="/login" data-i18n="login">تسجيل الدخول</a></div><div class="menu-group"><a class="menu-direct" href="/register" data-i18n="register">إنشاء حساب</a></div><div class="menu-group"><a class="menu-direct" href="/admin" data-i18n="admin">دخول الإدارة</a></div>
-</div>
-{% if active_market %}<div class="page-context"><a href="/">الرئيسية</a><span> / </span><b>{{ page_title }}</b></div>{% endif %}</header>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080f1b"><meta name="description" content="منصة دراسة الأسواق العالمية ثم البحث عن الفرص المتوافقة مع اتجاه السوق.">
+<link rel="stylesheet" href="/static/research.css?v=stp-study-first-20270101">
+<title>{{ page_title }} | SMART MARKET AI</title>
+</head>
+<body data-market="{{ active_market or '' }}">
+<header class="topbar">
+ <a class="brand" href="/"><span class="brand-mark">S</span><span>SMART MARKET <b>AI</b><small>GLOBAL RESEARCH TERMINAL</small></span></a>
+ <nav class="top-nav">
+  <a href="/">الرئيسية</a>
+  {% for key, cfg in markets.items() if key != "options" %}<a href="/market/{{ key }}" class="{% if active_market == key %}active{% endif %}">{{ cfg.label }}</a>{% endfor %}
+ </nav>
+ <button class="theme-btn" id="theme-toggle" type="button" aria-label="تغيير المظهر">◐</button>
+</header>
+
 {% if not active_market %}
-<section class="home-hero">
- <div class="hero-copy">
-  <div class="hero-kicker"><span class="pulse-dot"></span> STP GLOBAL MARKET TERMINAL <span class="hero-version">RESEARCH PLATFORM</span></div>
-  <h1>اقرأ الأسواق<br><span>بصورة أوضح.</span></h1>
-  <p class="hero-lead">مركز موحّد لمتابعة فرص الأسواق العالمية، واستكشاف التوصيات، ومراجعة مستويات الدخول والأهداف وإدارة المخاطر — كل سوق في مساحة مستقلة.</p>
-  <div class="hero-actions"><a class="primary-cta" href="#market-universe">استكشف الأسواق <span>←</span></a><a class="secondary-cta" href="/market/crypto_futures">افتح سوق الفيوتشر</a></div>
-  <div class="hero-trust"><span>◈ تحليل بحثي</span><span>◈ متابعة مستقلة لكل سوق</span><span>◈ تداول ورقي فقط</span></div>
- </div>
- <div class="hero-console" aria-label="ملخص منصة STP">
-  <div class="console-top"><span><i></i> STP / OVERVIEW</span><span class="console-live">PLATFORM</span></div>
-  <div class="console-main"><div class="console-orbit"><div class="orbit-ring ring-one"></div><div class="orbit-ring ring-two"></div><div class="orbit-core">STP</div><span class="orbit-node node-a">FX</span><span class="orbit-node node-b">CR</span><span class="orbit-node node-c">EQ</span></div><div class="console-caption"><b>GLOBAL MARKET ACCESS</b><span>سبعة أقسام سوقية · صفحات مستقلة</span></div></div>
-  <div class="console-bottom"><div><b>07</b><span>أقسام السوق</span></div><div><b>12 / 24</b><span>ساعة دورة الفحص</span></div><div><b>24H</b><span>صلاحية التوصية</span></div></div>
- </div>
-</section>
-<section class="home-section" id="market-universe">
- <div class="section-heading"><div><span class="eyebrow">MARKET UNIVERSE</span><h2>اختر السوق الذي تتابعه</h2><p>كل قسم يفتح صفحة مستقلة بنتائج فحصه وإعداداته.</p></div><span class="section-index">01 / MARKETS</span></div>
- <div class="market-cards">
-  <a class="market-card crypto-card" href="/market/crypto_spot"><span class="market-card-icon">₿</span><span class="market-card-tag">DIGITAL ASSETS · SPOT</span><b>كريبتو فوري</b><span class="market-card-desc">متابعة العملات الرقمية في السوق الفوري.</span><span class="market-card-bottom">فتح السوق <i>↗</i></span></a>
-  <a class="market-card crypto-card" href="/market/crypto_futures"><span class="market-card-icon">⌁</span><span class="market-card-tag">DIGITAL ASSETS · FUTURES</span><b>عقود كريبتو</b><span class="market-card-desc">فرص الشراء والبيع في عقود العملات الرقمية.</span><span class="market-card-bottom">فتح السوق <i>↗</i></span></a>
-  <a class="market-card equity-card" href="/market/us_stocks"><span class="market-card-icon">▥</span><span class="market-card-tag">UNITED STATES · EQUITIES</span><b>الأسهم الأمريكية</b><span class="market-card-desc">متابعة الأسهم والشركات المدرجة في أمريكا.</span><span class="market-card-bottom">فتح السوق <i>↗</i></span></a>
-  <a class="market-card equity-card" href="/market/us_futures"><span class="market-card-icon">⌗</span><span class="market-card-tag">UNITED STATES · FUTURES</span><b>العقود الأمريكية الآجلة</b><span class="market-card-desc">المؤشرات والعقود المصغّرة والمعادن والطاقة.</span><span class="market-card-bottom">فتح السوق <i>↗</i></span></a>
-  <a class="market-card saudi-card" href="/market/saudi"><span class="market-card-icon">◈</span><span class="market-card-tag">SAUDI ARABIA · TASI</span><b>السوق السعودي</b><span class="market-card-desc">متابعة الأسهم المدرجة في تداول السعودية.</span><span class="market-card-bottom">فتح السوق <i>↗</i></span></a>
-  <a class="market-card fx-card" href="/market/forex_metals"><span class="market-card-icon">⇄</span><span class="market-card-tag">GLOBAL · FX & METALS</span><b>الفوركس والمعادن</b><span class="market-card-desc">أزواج العملات والذهب والفضة.</span><span class="market-card-bottom">فتح السوق <i>↗</i></span></a>
-  <a class="market-card options-card" href="/market/options"><span class="market-card-icon">⌘</span><span class="market-card-tag">DERIVATIVES · OPTIONS</span><b>الأوبشن</b><span class="market-card-desc">قسم مستقل لمتابعة فرص عقود الخيارات عند توفر البيانات.</span><span class="market-card-bottom">فتح القسم <i>↗</i></span></a>
- </div>
-</section>
-<section class="home-method">
- <div class="method-intro"><span class="eyebrow">HOW STP WORKS</span><h2>من البحث إلى<br>قرار أوضح.</h2><p>مسار عمل واضح، مع فصل بيانات كل سوق وعدم خلط إشاراته مع الأسواق الأخرى.</p></div>
- <div class="method-steps"><div><span>01</span><b>اختر السوق</b><p>افتح الصفحة المستقلة للسوق الذي تتابعه.</p></div><div><span>02</span><b>راجع الفرص</b><p>تظهر التوصية فقط عند توفر بيانات الدخول والوقف والأهداف.</p></div><div><span>03</span><b>تابع المخاطر</b><p>راجع الاتجاه ومستويات الصفقة قبل اتخاذ قرارك.</p></div></div>
-</section>
-<section class="home-disclosure"><span>ⓘ</span><div><b>الشفافية أولاً</b><p>STP منصة معلومات وتحليل بحثي وتعليمي. لا تضمن النتائج أو الأرباح، ولا تنفذ صفقات آلياً. قد تتأخر البيانات أو لا تتوفر لبعض الأسواق، ولن تُعرض أسعار أو توصيات غير مؤكدة على أنها بيانات حية.</p></div></section>
-{% endif %}
-<main id="main-content">
-{% if active_market %}
-<section class="panel breadth-panel">
- <div class="panel-head"><h2>اتجاه السوق</h2></div>
- <div class="market-direction-hero" id="market-direction-hero">
-  <span class="direction-kicker">الاتجاه الحالي</span>
-  <strong id="market-direction-label">جارٍ تحديد الاتجاه</strong>
- </div>
-</section>
-<section class="panel recommendations-panel">
- <div class="panel-head">
-  <h2 id="market-title">التوصيات</h2>
-  <div class="controls">
-   <label for="timeframe">الفاصل</label>
-   <select id="timeframe"><option value="15m">15 دقيقة</option><option value="1h" selected>ساعة</option><option value="4h">4 ساعات</option><option value="1d">يومي</option><option value="1w">أسبوعي</option><option value="1M">شهري</option></select>
-   <label for="interval">إعادة الفحص</label>
-   <select id="interval"><option value="12">كل 12 ساعة</option><option value="24" selected>كل 24 ساعة</option></select>
-   <button id="refresh">تحديث التوصيات</button>
+<main class="landing">
+ <section class="hero">
+  <div class="eyebrow"><i></i> MARKET STUDY FIRST · OPPORTUNITY SECOND</div>
+  <h1>افهم السوق أولاً.<br><em>ثم اقتنص الفرصة.</em></h1>
+  <p>منصة بحثية تدرس اتجاه كل سوق وسيولته وزخمه عبر عدة أطر زمنية، ثم تبحث عن صفقة متوافقة مع نتيجة الدراسة — بدون توصيات عشوائية.</p>
+  <a class="hero-cta" href="#markets">ابدأ دراسة الأسواق <span>←</span></a>
+  <div class="hero-points"><span>◈ تحليل مستقل لكل سوق</span><span>◈ اتجاه طبيعي بلا عكس</span><span>◈ متابعة بحثية للصفقات</span></div>
+ </section>
+ <section class="workflow">
+  <div class="workflow-title"><span>منهجية المنصة</span><h2>ثلاث مراحل. قرار مبني على دراسة.</h2></div>
+  <div class="workflow-grid">
+   <article><b>01</b><h3>دراسة شاملة</h3><p>اتساع السوق، المشترون والبائعون، السيولة، الزخم، والاتجاه على عدة فواصل.</p></article>
+   <article><b>02</b><h3>تحديد الانحياز</h3><p>نحدد إن كان السوق صاعداً أو هابطاً أو متوازناً، ونحدد الرموز الأقوى والأضعف.</p></article>
+   <article><b>03</b><h3>اصطياد الفرصة</h3><p>بعد الدراسة فقط، نفحص الفرص المطابقة ونحسب الدخول والوقف والأهداف.</p></article>
   </div>
- </div>
- <div id="recommendation-cards" class="recommendation-grid"><div class="empty-state">جارٍ تحميل التوصيات…</div></div>
-</section>
+ </section>
+ <section class="market-section" id="markets">
+  <div class="section-heading"><div><span>MARKET UNIVERSE</span><h2>اختر السوق للدراسة</h2></div><small>كل سوق له دراسة مستقلة</small></div>
+  <div class="market-grid">
+   {% for key, cfg in markets.items() if key != "options" %}
+   <a class="market-tile" href="/market/{{ key }}"><span class="tile-icon">{% if key.startswith("crypto") %}₿{% elif key == "saudi" %}🇸🇦{% elif key == "forex_metals" %}⇄{% elif key == "us_futures" %}⌁{% else %}▥{% endif %}</span><b>{{ cfg.label }}</b><small>{{ cfg.provider }}</small><span class="tile-link">ابدأ الدراسة ↗</span></a>
+   {% endfor %}
+  </div>
+ </section>
+ <p class="disclaimer">STP منصة معلومات وتحليل بحثي وتعليمي. البيانات قد تكون ناقصة أو متأخرة، ولا توجد ضمانات للنتائج. لا تنفذ المنصة أوامر تداول حقيقية.</p>
+</main>
+{% else %}
+<main class="market-page">
+ <div class="page-heading"><div><a href="/">الرئيسية</a><span> / </span><b>{{ page_title }}</b><div class="eyebrow">INDEPENDENT MARKET RESEARCH</div><h1>{{ page_title }}</h1><p>نبدأ بدراسة السوق بالكامل ضمن حدود تغطية مزود البيانات، ثم نبحث عن الفرص المتوافقة مع النتيجة.</p></div><div class="study-status" id="study-status"><i></i><span>بانتظار بدء الدراسة</span></div></div>
+
+ <section class="study-panel">
+  <div class="panel-heading"><div><span class="step-tag">01 · MARKET STUDY</span><h2>دراسة السوق</h2><p>تحليل اتجاه السوق واتساعه عبر الأطر الزمنية.</p></div><button id="run-study" class="primary-btn">ابدأ دراسة السوق <span>↗</span></button></div>
+  <div id="study-results" class="study-placeholder"><div class="placeholder-icon">⌁</div><b>لم تبدأ الدراسة بعد</b><span>اضغط «ابدأ دراسة السوق» لتحليل الاتجاه والسيولة والزخم أولاً.</span></div>
+ </section>
+
+ <section class="opportunity-panel" id="opportunity-panel" aria-disabled="true">
+  <div class="panel-heading"><div><span class="step-tag">02 · OPPORTUNITY HUNT</span><h2>البحث عن فرصة حسب الدراسة</h2><p>لن يبدأ البحث قبل اكتمال دراسة السوق.</p></div><span class="locked" id="opportunity-lock">مقفل حتى اكتمال الدراسة</span></div>
+  <div class="timeframe-row"><span>الفاصل التنفيذي</span><div class="timeframe-buttons" id="timeframe-buttons">{% for tf, label in [("15m","15 دقيقة"),("1h","ساعة"),("4h","4 ساعات"),("1d","يومي"),("1w","أسبوعي"),("1M","شهري")] %}<button type="button" data-timeframe="{{ tf }}" class="{% if tf == '4h' %}selected{% endif %}">{{ label }}</button>{% endfor %}</div></div>
+  <button id="run-scan" class="hunt-btn" disabled>ابحث عن صفقة متوافقة مع الدراسة <span>↗</span></button>
+  <div id="opportunity-results" class="opportunity-results"><div class="study-placeholder compact">ستظهر الفرص هنا بعد الدراسة.</div></div>
+ </section>
+ <p class="disclaimer">الدراسة مبنية على البيانات التي يوفرها مزود السوق، وقد لا تشمل كل الأدوات المدرجة. التوصيات بحثية وتجريبية وليست ضماناً للربح أو دعوة لتنفيذ تداول آلي.</p>
+</main>
 {% endif %}
-<footer class="site-footer"><div class="footer-main"><b>STP SMART TRADING PRO</b><div class="footer-links"><a href="/" data-i18n="home">الرئيسية</a><a href="/blog" data-i18n="blog">المدونة</a><a href="/news" data-i18n="news">الأخبار</a><a href="/login" data-i18n="login">تسجيل الدخول</a><a href="/register" data-i18n="register">إنشاء حساب</a><a href="/admin" data-i18n="admin">الإدارة</a></div><p data-i18n="disclaimer">منصة معلومات وتحليل تعليمي وبحثي فقط، وليست توصية استثمارية أو ضمانًا للربح. قد تكون البيانات متأخرة أو غير مكتملة.</p></div><div class="footer-language"><label for="language-select" data-i18n="language">لغة الموقع</label><select id="language-select" aria-label="اختيار لغة الموقع"><option value="ar">العربية</option><option value="en">English</option><option value="es">Español</option><option value="de">Deutsch</option><option value="id">Bahasa Indonesia</option><option value="pt-BR">Português (Brasil)</option><option value="tr">Türkçe</option><option value="fr">Français</option><option value="hi">हिन्दी</option></select></div></footer><script src="/static/app.js?v=stp-clean-market-ui-20261227" defer></script></body></html>
+<footer><b>SMART MARKET AI</b><span>GLOBAL MARKET RESEARCH TERMINAL · PAPER RESEARCH ONLY</span></footer>
+<script src="/static/research.js?v=stp-study-first-20270101" defer></script>
+</body></html>

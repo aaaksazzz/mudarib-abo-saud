@@ -1,6 +1,6 @@
-# STP SMART TRADING PRO — Global Market Terminal
+# SMART MARKET AI — Study-First Global Market Terminal
 
-Arabic-first, mobile-first multi-market research and paper-signal terminal. No broker execution and no exchange API keys.
+Arabic-first, mobile-first research terminal. Each market is studied first (breadth, liquidity leaders/laggards and multi-timeframe technical consensus); opportunity scanning is a separate user-triggered step and is only enabled when the study has a decisive BUY/SELL bias. No broker execution and no exchange API keys.
 
 ## Markets
 - US equities and ETFs (current provider-backed symbol universe; not every listed security)
@@ -9,7 +9,7 @@ Arabic-first, mobile-first multi-market research and paper-signal terminal. No b
 - Saudi equities, FX and precious metals where provider coverage exists
 - Options are marked unavailable until a licensed options-chain data source is connected.
 
-## Independent scanner
+## Study-first workflow\n- Open a market and run `/api/study/{market}` first. It reports market breadth, leaders/laggards and 15m/1h/4h/1d/1w technical consensus on a liquid sample.\n- Only after the study, the user can request `/api/scan/{market}` from the UI. The scan filters candidates to the natural market direction; it does not invert signals.\n- Neutral or unavailable market studies block the opportunity search.\n\n## Independent scanner
 The scanner obtains public OHLCV candles, evaluates EMA trend, RSI, MACD, ATR, ADX/DI, Supertrend, Bollinger bands, swing levels, Fibonacci zones and volume context. A candidate must pass technical confirmation on its selected timeframe and agree with its higher timeframe. The scanner calculates entry, stop and three risk-multiple targets from the candle data. It does not fabricate missing prices or guarantee that targets will be reached.
 
 Select 15m, 1h, 4h, 1d, 1w or 1M and a 12/24-hour scan interval. Crypto instruments with at least $1m quote volume are processed in rotating batches; other markets use the symbols currently returned by their configured public data provider. Coverage is limited by those providers and the symbol lists in app/universe.py.
