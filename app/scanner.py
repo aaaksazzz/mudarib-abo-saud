@@ -256,7 +256,7 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
         "scanner_version": _SCANNER_VERSION,
         "market_bias": bias,
         "strategy_bias": strategy_bias,
-        "strategy_mode": "INVERSE",
+        "strategy_mode": "NORMAL",
         "provider": provider,
         "provider_status": data_status,
         "data_status": ("available" if signals else "partial" if errors or data_status == "partial" else "scanned_no_candidates"),
