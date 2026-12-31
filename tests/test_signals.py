@@ -41,7 +41,7 @@ class SignalAnalysisTests(unittest.TestCase):
         self.assertFalse(result["diagnostics"]["inverse_strategy"])
         self.assertEqual(len(result["targets"]), 3)
         self.assertLess(result["stop"], result["entry"])
-        self.assertTrue(result["targets"][0] > result["targets"][1] > result["targets"][2])
+        self.assertTrue(result["targets"][0] < result["targets"][1] < result["targets"][2])
 
     def test_bearish_evidence_is_never_inverted(self):
         result = analyze(self.candles("down"))
