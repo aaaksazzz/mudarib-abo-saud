@@ -1,6 +1,7 @@
 """Evidence-led market study: breadth, multi-timeframe context and benchmark leaders."""
 import asyncio
 import math
+import time
 from datetime import datetime, timezone
 
 from .market_data import ticker_snapshot
@@ -10,6 +11,9 @@ from .universe import MARKETS, eligible_market_rows
 
 TIMEFRAMES = ("15m", "1h", "4h", "1d", "1w")
 CRYPTO_BENCHMARKS = ("BTCUSDT", "ETHUSDT", "XRPUSDT")
+_STUDY_CACHE = {}
+_STUDY_LOCKS = {}
+_STUDY_TTL = 60
 
 
 def _direction(result):
@@ -82,7 +86,7 @@ def _asset_story(asset, reports):
     return {"symbol": asset, "state": state, "narrative": narrative, "timeframes": reports}
 
 
-async def study_market(market):
+async def _study_market_uncached(market):
     if market not in MARKETS:
         raise ValueError("Unknown market")
     rows, provider, provider_status = await ticker_snapshot(market)
@@ -218,3 +222,22 @@ async def study_market(market):
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "message": phase_text if total else "بيانات السوق غير متاحة؛ لم يتم اعتماد اتجاه أو صفقة.",
     }
+
+
+async def study_market(market):
+    """Cache a completed study briefly so the subsequent hunt uses the same evidence."""
+    if market not in MARKETS:
+        raise ValueError("Unknown market")
+    now = time.monotonic()
+    cached = _STUDY_CACHE.get(market)
+    if cached and now - cached[0] < _STUDY_TTL:
+        return cached[1]
+    lock = _STUDY_LOCKS.setdefault(market, asyncio.Lock())
+    async with lock:
+        now = time.monotonic()
+        cached = _STUDY_CACHE.get(market)
+        if cached and now - cached[0] < _STUDY_TTL:
+            return cached[1]
+        result = await _study_market_uncached(market)
+        _STUDY_CACHE[market] = (time.monotonic(), result)
+        return result
