@@ -19,8 +19,7 @@ class SignalAnalysisTests(unittest.TestCase):
         return rows
 
     def test_insufficient_history_is_rejected(self):
-        result = analyze(self.candles(count=30))
-        self.assertEqual(result["status"], "insufficient_data")
+        self.assertEqual(analyze(self.candles(count=30))["status"], "insufficient_data")
 
     def test_flat_market_rsi_is_neutral(self):
         self.assertEqual(_rsi([100.0] * 30), 50.0)
@@ -35,22 +34,20 @@ class SignalAnalysisTests(unittest.TestCase):
         candles[-1]["high"] = candles[-1]["close"] - 1
         self.assertEqual(analyze(candles)["status"], "invalid_data")
 
-    def test_original_buy_is_reversed_to_sell_with_sell_levels(self):
+    def test_bullish_evidence_is_never_inverted(self):
         result = analyze(self.candles("up"))
         self.assertEqual(result["status"], "candidate")
-        self.assertEqual(result["diagnostics"]["original_direction"], "BUY")
-        self.assertEqual(result["direction"], "SELL")
-        self.assertTrue(result["diagnostics"]["inverse_strategy"])
+        self.assertEqual(result["direction"], "BUY")
+        self.assertFalse(result["diagnostics"]["inverse_strategy"])
         self.assertEqual(len(result["targets"]), 3)
         self.assertGreater(result["stop"], result["entry"])
         self.assertTrue(result["targets"][0] > result["targets"][1] > result["targets"][2])
 
-    def test_original_sell_is_reversed_to_buy_with_buy_levels(self):
+    def test_bearish_evidence_is_never_inverted(self):
         result = analyze(self.candles("down"))
         self.assertEqual(result["status"], "candidate")
-        self.assertEqual(result["diagnostics"]["original_direction"], "SELL")
-        self.assertEqual(result["direction"], "BUY")
-        self.assertTrue(result["diagnostics"]["inverse_strategy"])
+        self.assertEqual(result["direction"], "SELL")
+        self.assertFalse(result["diagnostics"]["inverse_strategy"])
         self.assertEqual(len(result["targets"]), 3)
         self.assertLess(result["stop"], result["entry"])
         self.assertTrue(result["targets"][0] < result["targets"][1] < result["targets"][2])
