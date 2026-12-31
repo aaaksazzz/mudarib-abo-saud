@@ -141,9 +141,8 @@ def analyze(candles):
     ]
     bull_score, bear_score = sum(bullish_votes), sum(bearish_votes)
     raw_direction = "BUY" if bull_score >= 3 and bull_score > bear_score else "SELL" if bear_score >= 3 and bear_score > bull_score else "NEUTRAL"
-    # Inverse strategy: reverse only confirmed directional candidates.
-    # NEUTRAL remains NEUTRAL; risk levels are calculated for the reversed side.
-    direction = {"BUY": "SELL", "SELL": "BUY"}.get(raw_direction, "NEUTRAL")
+    # Keep the direction confirmed by the technical evidence; never invert it.
+    direction = raw_direction
     methods = ["EMA20/EMA50","RSI14","MACD12/26/9","ATR14","ADX14","Supertrend(3,14)",
                "Bollinger20","Swing support/resistance","Fibonacci swing range","Volume confirmation"]
     swing_range = recent_high - recent_low
