@@ -9,7 +9,7 @@ from .scanner import scan_market, market_bias
 from .market_data import ticker_snapshot
 from .research import study_market
 
-BUILD_ID = "stp-2027-01-01-study-first-v1"
+BUILD_ID = "stp-2027-01-01-ai-context-v2"
 app=FastAPI(title="STP Global Market Terminal",version="2.0.0",description="Multi-market research and paper trading terminal")
 
 @app.middleware("http")
@@ -128,12 +128,12 @@ async def market_study(market: str):
    "message":"تعذر إكمال دراسة السوق بسبب عدم توفر بيانات كافية","error":"Market data temporarily unavailable"})
 
 @app.get("/api/scan/{market}")
-async def scan(market: str, interval_hours: int = 24, timeframe: str = "1h", limit: int = 40):
+async def scan(market: str, interval_hours: int = 24, timeframe: str = "1h", limit: int = 40, study_bias: str | None = None):
  if market not in MARKETS: raise HTTPException(404,"Unknown market")
  if interval_hours not in (12,24): raise HTTPException(400,"interval_hours must be 12 or 24")
  if timeframe not in TIMEFRAMES: raise HTTPException(400,"Unsupported timeframe")
  try:
-  return await scan_market(market, interval_hours, timeframe, limit)
+  return await scan_market(market, interval_hours, timeframe, limit, study_bias)
  except ValueError as exc:
   raise HTTPException(400,str(exc))
  except Exception:
