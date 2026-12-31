@@ -9,7 +9,8 @@
 <body data-market="{{ active_market or '' }}">
 <header class="topbar">
  <a class="brand" href="/"><span class="brand-mark">S</span><span>SMART MARKET <b>AI</b><small>GLOBAL RESEARCH TERMINAL</small></span></a>
- <nav class="top-nav">
+ <button class="menu-toggle" id="menu-toggle" type="button" aria-label="فتح القائمة" aria-expanded="false" aria-controls="main-navigation">☰</button>
+ <nav class="top-nav" id="main-navigation">
   <a href="/">الرئيسية</a>
   {% for key, cfg in markets.items() if key != "options" %}<a href="/market/{{ key }}" class="{% if active_market == key %}active{% endif %}">{{ cfg.label }}</a>{% endfor %}
  </nav>
@@ -31,5 +32,8 @@
 </main>
 {% endif %}
 <footer><b>SMART MARKET AI</b><span>GLOBAL MARKET RESEARCH TERMINAL · PAPER RESEARCH ONLY</span></footer>
+<script>
+(()=>{const b=document.getElementById("menu-toggle"),n=document.getElementById("main-navigation");if(!b||!n)return;const close=()=>{n.classList.remove("open");b.setAttribute("aria-expanded","false");b.setAttribute("aria-label","فتح القائمة");};b.addEventListener("click",()=>{const open=n.classList.toggle("open");b.setAttribute("aria-expanded",String(open));b.setAttribute("aria-label",open?"إغلاق القائمة":"فتح القائمة");});n.addEventListener("click",e=>{if(e.target.closest("a"))close();});document.addEventListener("keydown",e=>{if(e.key==="Escape")close();});document.addEventListener("click",e=>{if(!n.contains(e.target)&&!b.contains(e.target))close();});})();
+</script>
 <script src="/static/research.js?v=stp-auto-analysis-20270101" defer></script>
 </body></html>
