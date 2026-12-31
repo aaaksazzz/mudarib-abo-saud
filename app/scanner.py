@@ -197,6 +197,14 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40, stud
 
     if study_bias not in (None, "BUY", "SELL", "NEUTRAL", "UNAVAILABLE"):
         raise ValueError("Unsupported study bias")
+    if study_bias in ("NEUTRAL", "UNAVAILABLE"):
+        return {
+            "market": market, "timeframe": timeframe, "market_bias": study_bias,
+            "strategy_bias": study_bias, "strategy_mode": "NORMAL",
+            "data_status": "study_not_decisive", "signals": [], "count": 0,
+            "scanned": 0, "scanned_symbols": [], "cached": False,
+            "message": "دراسة السوق لم تحدد اتجاهاً واضحاً؛ تم إيقاف البحث عن الصفقات.",
+        }
     cached = _read_cache(market, timeframe, interval_hours) if study_bias is None else None
     if cached:
         return cached
