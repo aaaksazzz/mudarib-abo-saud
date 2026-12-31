@@ -9,8 +9,8 @@ from .scanner import scan_market, market_bias
 from .market_data import ticker_snapshot
 from .research import study_market
 
-BUILD_ID = "stp-2027-01-01-study-first-v1"
-app=FastAPI(title="STP Global Market Terminal",version="2.0.0",description="Multi-market research and paper trading terminal")
+BUILD_ID = "stp-2027-01-01-ai-context-v2"
+app=FastAPI(title="SMART MARKET AI — Study-First Global Research Terminal",version="2.0.0",description="Study each market first, then find one aligned paper-trading opportunity")
 
 @app.middleware("http")
 async def prevent_stale_cache(request: Request, call_next):
@@ -133,7 +133,11 @@ async def scan(market: str, interval_hours: int = 24, timeframe: str = "1h", lim
  if interval_hours not in (12,24): raise HTTPException(400,"interval_hours must be 12 or 24")
  if timeframe not in TIMEFRAMES: raise HTTPException(400,"Unsupported timeframe")
  try:
-  return await scan_market(market, interval_hours, timeframe, limit)
+  study = await study_market(market)
+  result = await scan_market(market, interval_hours, timeframe, limit, study["market_direction"])
+  result["study_summary"] = study.get("market_summary")
+  result["study_conviction"] = study.get("conviction")
+  return result
  except ValueError as exc:
   raise HTTPException(400,str(exc))
  except Exception:

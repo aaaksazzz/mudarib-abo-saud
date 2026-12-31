@@ -16,7 +16,7 @@ _DB_LOCK = asyncio.Lock()
 _SCAN_LOCKS = {}
 _SCAN_LOCKS_GUARD = asyncio.Lock()
 _CRYPTO_BATCH_SIZE = 40
-_SCANNER_VERSION = 5
+_SCANNER_VERSION = 6
 
 
 def market_bias(rows, threshold_pct=8.0, minimum_count=5):
@@ -186,7 +186,7 @@ async def _analyze_symbol(market, symbol, timeframe, semaphore):
             return None, type(exc).__name__
 
 
-async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
+async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40, study_bias=None):
     if market not in MARKETS:
         raise ValueError("Unknown market")
     if interval_hours not in (12, 24):
@@ -195,7 +195,17 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
         raise ValueError("Unsupported timeframe")
     limit = max(1, min(int(limit), 100))
 
-    cached = _read_cache(market, timeframe, interval_hours)
+    if study_bias not in (None, "BUY", "SELL", "NEUTRAL", "UNAVAILABLE"):
+        raise ValueError("Unsupported study bias")
+    if study_bias in ("NEUTRAL", "UNAVAILABLE"):
+        return {
+            "market": market, "timeframe": timeframe, "market_bias": study_bias,
+            "strategy_bias": study_bias, "strategy_mode": "NORMAL",
+            "data_status": "study_not_decisive", "signals": [], "count": 0,
+            "scanned": 0, "scanned_symbols": [], "cached": False,
+            "message": "دراسة السوق لم تحدد اتجاهاً واضحاً؛ تم إيقاف البحث عن الصفقات.",
+        }
+    cached = _read_cache(market, timeframe, interval_hours) if study_bias is None else None
     if cached:
         return cached
 
@@ -218,7 +228,7 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
 
     provider_universe_size = len(rows)
     rows = eligible_market_rows(market, rows)
-    bias = market_bias(rows)
+    bias = study_bias if study_bias is not None else market_bias(rows)
     rows = sorted(rows, key=lambda row: float(row.get("quote_volume") or 0), reverse=True)
     minimum_turnover = 1_000_000 if market in ("crypto_spot", "crypto_futures", "us_stocks", "saudi") else None
     if not rows:
@@ -244,6 +254,11 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
     # Opportunity direction must agree with the market-wide study.
     strategy_bias = bias
     signals = _filter_signals_by_bias(signals, strategy_bias)
+    # Publish only the single strongest confirmed opportunity for this study.
+    signals = sorted(signals, key=lambda item: (
+        float((item.get("result") or {}).get("confidence") or 0),
+        float((item.get("result") or {}).get("risk_reward") or 0)
+    ), reverse=True)[:1]
     errors = {}
     for item, error in outcomes:
         if error:
@@ -283,12 +298,15 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40):
         "updated_at": now.isoformat(),
         "next_scan_at": (now + timedelta(hours=interval_hours)).isoformat(),
     }
-    await _save_cache(market, timeframe, interval_hours, payload, next_offset)
+    if study_bias is None:
+        await _save_cache(market, timeframe, interval_hours, payload, next_offset)
     return payload
 
 
-async def scan_market(market, interval_hours=24, timeframe="1h", limit=40):
+async def scan_market(market, interval_hours=24, timeframe="1h", limit=40, study_bias=None):
     """Serialize identical market/timeframe scans and reuse the first result."""
+    if study_bias is not None:
+        return await _scan_market(market, interval_hours, timeframe, limit, study_bias)
     key = (market, timeframe)
     async with _SCAN_LOCKS_GUARD:
         lock = _SCAN_LOCKS.setdefault(key, asyncio.Lock())
