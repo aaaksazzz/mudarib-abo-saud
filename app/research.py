@@ -168,13 +168,18 @@ async def _study_market_uncached(market):
     technical_bias = ("SELL" if higher_sell > higher_buy else
                       "BUY" if higher_buy > higher_sell else
                       "TIE" if higher else "UNAVAILABLE")
+    all_valid_tf = [x for x in timeframe_rows if x["direction"] in ("BUY", "SELL")]
+    all_buy = sum(x["direction"] == "BUY" for x in all_valid_tf)
+    all_sell = sum(x["direction"] == "SELL" for x in all_valid_tf)
+    all_tf_bias = ("SELL" if all_sell > all_buy else
+                   "BUY" if all_buy > all_sell else "TIE" if all_valid_tf else "UNAVAILABLE")
 
-    # Full-universe breadth majority decides; technical timeframes confirm or break ties.
+    # Full-universe breadth is primary; all timeframe votes break exact ties.
     if breadth_bias in ("BUY", "SELL"):
         bias = breadth_bias
         conviction = "HIGH" if technical_bias == bias else "MODERATE"
-    elif technical_bias in ("BUY", "SELL"):
-        bias, conviction = technical_bias, "LOW"
+    elif all_tf_bias in ("BUY", "SELL"):
+        bias, conviction = all_tf_bias, "LOW"
     else:
         bias, conviction = "UNAVAILABLE", "LOW"
 
@@ -210,7 +215,7 @@ async def _study_market_uncached(market):
         "market": market, "provider": provider,
         "data_status": provider_status if total else "unavailable",
         "market_direction": bias, "breadth_direction": breadth_bias,
-        "technical_direction": technical_bias, "conviction": conviction,
+        "technical_direction": technical_bias, "timeframe_majority": all_tf_bias, "conviction": conviction,
         "market_phase": phase, "market_summary": phase_text, "related_market": related_market,
         "universe_size": total,
         "breadth": {"bullish": bullish, "bearish": bearish, "neutral": neutral,

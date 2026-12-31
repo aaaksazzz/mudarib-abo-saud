@@ -15,7 +15,7 @@ DB_PATH = Path(os.getenv("STP_SCANNER_DB", "./data/market_scanner.sqlite3"))
 _DB_LOCK = asyncio.Lock()
 _SCAN_LOCKS = {}
 _SCAN_LOCKS_GUARD = asyncio.Lock()
-_CRYPTO_BATCH_SIZE = 40
+_CRYPTO_BATCH_SIZE = 100
 _SCANNER_VERSION = 7
 
 
@@ -200,7 +200,7 @@ async def _scan_market(market, interval_hours=24, timeframe="1h", limit=40, stud
         raise ValueError("Unsupported timeframe")
     limit = max(1, min(int(limit), 100))
 
-    if study_bias not in (None, "BUY", "SELL", "NEUTRAL", "UNAVAILABLE"):
+    if study_bias not in (None, "BUY", "SELL", "NEUTRAL", "TIE", "UNAVAILABLE"):
         raise ValueError("Unsupported study bias")
     if study_bias in ("NEUTRAL", "TIE", "UNAVAILABLE"):
         return {
