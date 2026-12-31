@@ -46,7 +46,8 @@ async function runAnalysis(){
  study.innerHTML='<div class="study-placeholder"><b>المحلل يدرس السوق الآن</b><span>اتساع السوق، السيولة، الزخم، الأطر الزمنية والرموز القيادية…</span></div>';
  result.innerHTML='<div class="study-placeholder compact"><b>البحث الآلي ينتظر نتيجة الدراسة</b><span>سيختار المحرك الفاصل والرمز تلقائياً بعد تحديد اتجاه السوق.</span></div>';
  try{
-  const d=await requestJSON("/api/study/"+encodeURIComponent(market));renderStudy(d);\n  try{const movers=await requestJSON("/api/movers/"+encodeURIComponent(market));renderMovers(movers);}catch(moverError){const box=$("#daily-movers-results");if(box)box.innerHTML="<div class=\\"empty-result\\">تعذر تحميل ترتيب الحركة اليومية: "+esc(moverError.message)+"</div>";}
+  const d=await requestJSON("/api/study/"+encodeURIComponent(market));renderStudy(d);
+  try{const movers=await requestJSON("/api/movers/"+encodeURIComponent(market));renderMovers(movers);}catch(moverError){const box=$("#daily-movers-results");if(box)box.innerHTML="<div class=\\"empty-result\\">تعذر تحميل ترتيب الحركة اليومية: "+esc(moverError.message)+"</div>";}
   if(!studyComplete||!["BUY","SELL"].includes(studyBias)){
    status("اكتملت الدراسة · لا يوجد اتجاه حاسم",true);
    result.innerHTML='<div class="empty-result">السوق متوازن أو بياناته غير كافية. لا توجد صفقة؛ ننتظر وضوح الاتجاه بدلاً من فرض دخول.</div>';return;
