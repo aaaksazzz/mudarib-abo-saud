@@ -137,14 +137,13 @@ async def scan(market: str, interval_hours: int = 24, timeframe: str = "auto", l
   bias = study["market_direction"]
   if bias not in ("BUY", "SELL"):
    return {"market":market,"timeframe":"auto","market_bias":bias,"data_status":"study_not_decisive",
-    "signals":[],"count":0,"scanned":0,"message":"اتجاه السوق غير حاسم؛ لا توجد صفقة مناسبة حالياً."}
+    "signals":[],"count":0,"scanned":0,"message":"تعذر تحديد الأغلبية بسبب نقص بيانات الدراسة؛ لم يتم اختلاق اتجاه."}
   if timeframe == "auto":
    reports = {row.get("timeframe"):row for row in study.get("timeframe_study",[])}
    preference = ("1h","15m","4h","1d","1w","1M")
    ranked = [tf for tf in preference if tf in reports and reports[tf].get("direction") == bias]
    if not ranked:
-    return {"market":market,"timeframe":"auto","market_bias":bias,"data_status":"no_aligned_timeframe",
-     "signals":[],"count":0,"scanned":0,"message":"لم يظهر فاصل زمني متوافق بما يكفي مع اتجاه السوق."}
+    ranked = [tf for tf in preference if tf in reports]
    attempts=[]
    result=None
    for candidate_tf in ranked:
