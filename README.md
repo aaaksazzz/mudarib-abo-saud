@@ -1,6 +1,6 @@
 # SMART MARKET AI — Study-First Global Market Terminal
 
-Arabic-first, mobile-first research terminal. Each market is studied first (breadth, liquidity leaders/laggards and multi-timeframe technical consensus); opportunity scanning is a separate user-triggered step and is only enabled when the study has a decisive BUY/SELL bias. No broker execution and no exchange API keys.
+Arabic-first, mobile-first research terminal. Each market is studied first (full eligible-universe breadth, Spot-vs-Futures comparison for crypto, liquidity leaders/laggards, 15m/1h/4h/1d/1w technical consensus, and BTC/ETH/XRP short-bounce vs higher-timeframe trend context). Opportunity scanning is a separate user-triggered step, the server reuses or recomputes its own study, and it publishes at most one strongest setup aligned with a decisive BUY/SELL bias. No broker execution and no exchange API keys.
 
 ## Markets
 - US equities and ETFs (current provider-backed symbol universe; not every listed security)
